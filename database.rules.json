@@ -1,0 +1,90 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$sala": {
+        ".read": "$sala.matches(/^[a-z0-9_-]{2,48}$/)",
+        "state": {
+          ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && newData.exists()",
+          ".validate": "newData.hasChildren(['activeCam', 'updatedAt', 'updatedBy'])",
+          "activeCam": {
+            ".validate": "newData.isString() && (newData.val() === 'principal' || newData.val() === 'corte')"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber() && newData.val() > 0"
+          },
+          "updatedBy": {
+            ".validate": "newData.isString() && (newData.val() === 'transmissao' || newData.val() === 'corte')"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "cutRequest": {
+          ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && newData.exists()",
+          ".validate": "newData.hasChildren(['status', 'requestedAt', 'updatedAt', 'actor'])",
+          "status": {
+            ".validate": "newData.isString() && (newData.val() === 'idle' || newData.val() === 'pending' || newData.val() === 'accepted' || newData.val() === 'dismissed' || newData.val() === 'cancelled')"
+          },
+          "requestedAt": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber() && newData.val() > 0"
+          },
+          "actor": {
+            ".validate": "newData.isString() && (newData.val() === 'transmissao' || newData.val() === 'corte')"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "messages": {
+          ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && !newData.exists()",
+          ".indexOn": ["createdAt"],
+          "$msgId": {
+            ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && $msgId.matches(/^[a-zA-Z0-9_-]{4,64}$/) && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists()))",
+            ".validate": "newData.hasChildren(['id', 'sender', 'text', 'createdAt'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val() === $msgId"
+            },
+            "sender": {
+              ".validate": "newData.isString() && (newData.val() === 'transmissao' || newData.val() === 'corte')"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 240"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "presence": {
+          "$role": {
+            ".validate": "$role === 'transmissao' || $role === 'corte'",
+            "$clientId": {
+              ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && ($role === 'transmissao' || $role === 'corte') && $clientId.matches(/^[a-zA-Z0-9_-]{6,40}$/)",
+              ".validate": "newData.hasChildren(['online', 'updatedAt'])",
+              "online": {
+                ".validate": "newData.isBoolean() && newData.val() === true"
+              },
+              "updatedAt": {
+                ".validate": "newData.isNumber() && newData.val() > 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

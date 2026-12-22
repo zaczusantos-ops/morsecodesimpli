@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0A0A">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Tally Light e Intercom silencioso em tempo real para transmissão ao vivo de igreja — Câmera Principal e Câmera de Corte.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tally Live">
+  <title>Tally Light + Intercom — Transmissão Ao Vivo</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- Moldura luminosa de tela inteira exclusiva para Alerta 1: Pedido de Corte (Âmbar #F59E0B) -->
+  <div id="amber-screen-frame" class="amber-screen-frame" aria-hidden="true"></div>
+
+  <!-- TELA A: IDENTIFICAÇÃO E SALA -->
+  <section id="setup-screen" class="setup-screen" aria-labelledby="setup-heading">
+    <div class="setup-card">
+      <div class="setup-header">
+        <div class="setup-brand-row">
+          <img src="./icon.svg" alt="" class="brand-icon" width="40" height="40">
+          <div>
+            <h1 id="setup-heading" class="brand-title">Tally Light + Intercom</h1>
+            <p class="brand-subtitle">Sinalização silenciosa em tempo real para culto ao vivo</p>
+          </div>
+        </div>
+        <span id="setup-demo-badge" class="demo-badge" hidden>Modo Demo Local</span>
+      </div>
+
+      <div class="field-group">
+        <label for="room-input" class="field-label">Código da Sala / Evento</label>
+        <div class="room-input-row">
+          <input
+            id="room-input"
+            type="text"
+            class="room-input"
+            value="culto-principal"
+            maxlength="48"
+            autocomplete="off"
+            autocapitalize="none"
+             autocorrect="off"
+            spellcheck="false"
+            placeholder="ex.: culto-principal"
+          >
+          <button id="btn-share-setup" type="button" class="btn-share-inline" title="Compartilhar link direto desta sala">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+            <span>Link</span>
+          </button>
+        </div>
+        <p class="field-hint">
+          Sala ativa: <strong id="room-slug-preview">culto-principal</strong>
+        </p>
+      </div>
+
+      <div class="role-group" role="group" aria-label="Escolha sua função na transmissão">
+        <p class="field-label">Escolha sua função neste aparelho</p>
+
+        <button id="btn-role-transmissao" type="button" class="role-btn" data-role="transmissao">
+          <div class="role-btn-icon role-icon-mesa" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="12" rx="2"></rect>
+              <line x1="6" y1="20" x2="18" y2="20"></line>
+              <line x1="12" y1="16" x2="12" y2="20"></line>
+            </svg>
+          </div>
+          <div class="role-btn-content">
+            <div class="role-btn-title-row">
+              <span class="role-btn-title">Transmissão (Mesa / Principal)</span>
+              <span id="saved-pill-transmissao" class="saved-role-pill" hidden>Último usado</span>
+            </div>
+            <span class="role-btn-desc">Corta as câmeras com 1 toque, recebe alertas de pedido e gerencia o chat.</span>
+          </div>
+        </button>
+
+        <button id="btn-role-corte" type="button" class="role-btn" data-role="corte">
+          <div class="role-btn-icon role-icon-corte" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 7l-7 5 7 5V7z"></path>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+            </svg>
+          </div>
+          <div class="role-btn-content">
+            <div class="role-btn-title-row">
+              <span class="role-btn-title">Câmera de Corte (Púlpito)</span>
+              <span id="saved-pill-corte" class="saved-role-pill" hidden>Último usado</span>
+            </div>
+            <span class="role-btn-desc">Tally gigante somente leitura, botão para pedir câmera e respostas rápidas.</span>
+          </div>
+        </button>
+      </div>
+
+      <p id="setup-toast" class="setup-toast" role="status" aria-live="polite" hidden></p>
+    </div>
+  </section>
+
+  <!-- TELA B: OPERAÇÃO AO VIVO (TALLY LIGHT + INTERCOM) -->
+  <div id="live-screen" class="live-screen" hidden>
+    <!-- Cabeçalho compacto de status e controles -->
+    <header class="top-bar">
+      <div class="top-bar-status-row">
+        <div class="identity-cluster">
+          <span id="active-role-badge" class="role-badge">MESA</span>
+          <span id="active-room-label" class="room-label">culto-principal</span>
+          <span id="live-demo-badge" class="demo-badge demo-badge-compact" hidden>Modo Demo Local</span>
+        </div>
+
+        <div class="presence-cluster" aria-live="polite">
+          <span id="self-conn-pill" class="status-pill is-online" title="Status da sua conexão">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="self-conn-text">Online</span>
+          </span>
+          <span id="peer-conn-pill" class="status-pill is-offline" title="Presença da outra ponta na sala">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="peer-conn-text">Corte offline</span>
+          </span>
+          <span id="wakelock-pill" class="wakelock-pill" title="Proteção contra apagamento automático da tela">
+            Tela ativa
+          </span>
+        </div>
+      </div>
+
+      <div class="top-bar-actions-row">
+        <button
+          id="btn-vibrate-toggle"
+          type="button"
+          class="ctrl-btn"
+          aria-pressed="true"
+          title="Ativar ou silenciar vibração tátil"
+        >
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="3" width="12" height="18" rx="2"></rect>
+            <path d="M2 8v8"></path>
+            <path d="M22 8v8"></path>
+          </svg>
+          <span id="vibrate-label">Vibrar: ON</span>
+        </button>
+
+        <button
+          id="btn-test-alerts"
+          type="button"
+          class="ctrl-btn"
+          title="Simular alertas luminosos localmente por 5 segundos"
+        >
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+          <span id="test-alerts-label">Testar</span>
+        </button>
+
+        <button
+          id="btn-share-live"
+          type="button"
+          class="ctrl-btn"
+          title="Compartilhar link direto da sala"
+        >
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+          </svg>
+          <span>Link</span>
+        </button>
+
+        <button
+          id="btn-switch-role"
+          type="button"
+          class="ctrl-btn ctrl-btn-switch"
+          title="Trocar função ou código da sala"
+        >
+          Trocar
+        </button>
+      </div>
+    </header>
+
+    <!-- ALERTA LUMINOSO 1 (EXCLUSIVO ÂMBAR #F59E0B): Banner fixo no topo da Transmissão -->
+    <div id="amber-cut-banner" class="amber-cut-banner" role="alert" aria-live="assertive" hidden>
+      <div class="amber-banner-info">
+        <span class="amber-beacon" aria-hidden="true"></span>
+        <div class="amber-banner-texts">
+          <strong class="amber-banner-title">CÂMERA DE CORTE PEDINDO AR</strong>
+          <span id="amber-banner-meta" class="amber-banner-meta">Sinal recebido do púlpito</span>
+        </div>
+      </div>
+      <div class="amber-banner-actions">
+        <button id="btn-cut-now" type="button" class="btn-amber-cut">Cortar agora</button>
+        <button id="btn-ignore-cut" type="button" class="btn-amber-ignore">Ignorar</button>
+      </div>
+    </div>
+
+    <!-- Aviso rápido de feedback ("Você está no ar!", "Aguarde", "Link copiado!") -->
+    <div id="live-feedback" class="live-feedback" role="status" aria-live="polite" hidden></div>
+
+    <!-- ÁREA CENTRAL: DOIS QUADRADOS / RETÂNGULOS GRANDES VERTICAIS (TALLY LIGHT) -->
+    <main class="tally-stage" aria-label="Painel Tally Light das câmeras">
+      <button
+        id="tally-principal"
+        type="button"
+        class="tally-card is-on-air"
+        data-cam="principal"
+        aria-pressed="true"
+      >
+        <div class="tally-card-top">
+          <span class="tally-cam-code">CAM 01 • MESA</span>
+          <span id="you-badge-principal" class="tally-you-pill" hidden>VOCÊ</span>
+        </div>
+
+        <div class="tally-card-center">
+          <span class="tally-cam-title">Câmera Principal</span>
+          <span id="status-principal" class="tally-state-word">NO AR</span>
+        </div>
+
+        <div class="tally-card-bottom">
+          <span class="tally-indicator-dot" aria-hidden="true"></span>
+          <span id="hint-principal" class="tally-hint-text">Transmitindo agora</span>
+        </div>
+      </button>
+
+      <button
+        id="tally-corte"
+        type="button"
+        class="tally-card is-standby"
+        data-cam="corte"
+        aria-pressed="false"
+      >
+        <div class="tally-card-top">
+          <span class="tally-cam-code">CAM 02 • PÚLPITO</span>
+          <span id="you-badge-corte" class="tally-you-pill" hidden>VOCÊ</span>
+        </div>
+
+        <div class="tally-card-center">
+          <span class="tally-cam-title">Câmera de Corte</span>
+          <span id="status-corte" class="tally-state-word">ESPERA</span>
+        </div>
+
+        <div class="tally-card-bottom">
+          <span class="tally-indicator-dot" aria-hidden="true"></span>
+          <span id="hint-corte" class="tally-hint-text">Toque para colocar no ar</span>
+        </div>
+      </button>
+    </main>
+
+    <!-- AÇÃO EXCLUSIVA DA CÂMERA DE CORTE (PÚLPITO): PEDIR CÂMERA -->
+    <div id="corte-action-wrap" class="corte-action-wrap" hidden>
+      <button id="btn-request-cam" type="button" class="btn-request-cam">
+        PEDIR CÂMERA
+      </button>
+    </div>
+
+    <!-- Fundo semitransparente ao expandir a gaveta de chat -->
+    <div id="chat-backdrop" class="chat-backdrop" hidden></div>
+
+    <!-- ESPAÇO DE CHAT + ALERTA LUMINOSO 2 (EXCLUSIVO AZUL / CIANO #06B6D4 / #3B82F6) -->
+    <section id="chat-dock" class="chat-dock" aria-label="Intercom de texto silencioso">
+      <!-- Faixa de prévia luminosa quando há mensagem nova não lida (Alerta Azul/Ciano) -->
+      <div id="chat-alert-ribbon" class="chat-alert-ribbon" hidden>
+        <span class="cyan-beacon" aria-hidden="true"></span>
+        <span id="chat-alert-ribbon-text" class="chat-alert-ribbon-text"></span>
+      </div>
+
+      <!-- Barra compacta sempre visível (1 toque para abrir/fechar) -->
+      <button
+        id="btn-chat-toggle"
+        type="button"
+        class="chat-toggle-bar"
+        aria-expanded="false"
+        aria-controls="chat-drawer"
+      >
+        <div class="chat-toggle-left">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="chat-toggle-title">Chat</span>
+          <span id="chat-unread-badge" class="chat-unread-badge" hidden>0</span>
+        </div>
+
+        <span id="chat-preview-text" class="chat-preview-text">Nenhuma mensagem ainda</span>
+
+        <span id="chat-chevron-label" class="chat-chevron-label">Abrir</span>
+      </button>
+
+      <!-- Gaveta expansível do Chat -->
+      <div id="chat-drawer" class="chat-drawer" hidden>
+        <div class="chat-drawer-toolbar">
+          <span class="chat-toolbar-label">Respostas rápidas (1 toque)</span>
+          <button id="btn-clear-chat" type="button" class="btn-clear-chat" hidden>
+            Limpar chat
+          </button>
+        </div>
+
+        <div id="quick-replies" class="quick-replies" role="group" aria-label="Mensagens rápidas"></div>
+
+        <div id="chat-messages" class="chat-messages" role="log" aria-live="polite">
+          <p class="chat-empty-msg">Sem mensagens nesta sala. Use um botão rápido acima ou digite abaixo.</p>
+        </div>
+
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <input
+            id="chat-input"
+            type="text"
+            class="chat-input"
+            maxlength="240"
+            placeholder="Mensagem curta (máx. 240 caracteres)..."
+            aria-label="Mensagem para a equipe"
+          >
+          <button id="btn-send-chat" type="submit" class="btn-send-chat">Enviar</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

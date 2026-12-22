@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tally Live Maskable">
+  <rect width="512" height="512" fill="#0A0A0A"/>
+  <rect x="96" y="120" width="144" height="212" rx="28" fill="#EF4444"/>
+  <circle cx="168" cy="182" r="18" fill="#FFFFFF"/>
+  <rect x="130" y="262" width="76" height="18" rx="9" fill="#FFFFFF" opacity="0.92"/>
+  <rect x="272" y="120" width="144" height="212" rx="28" fill="#14181F" stroke="#10B981" stroke-width="10"/>
+  <circle cx="344" cy="182" r="14" fill="#10B981"/>
+  <rect x="306" y="262" width="76" height="16" rx="8" fill="#475569"/>
+  <rect x="96" y="358" width="320" height="48" rx="24" fill="#121A24" stroke="#06B6D4" stroke-width="8"/>
+  <circle cx="132" cy="382" r="9" fill="#06B6D4"/>
+  <rect x="158" y="375" width="154" height="14" rx="7" fill="#E2E8F0" opacity="0.85"/>
+</svg>
