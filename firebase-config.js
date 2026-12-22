@@ -17,11 +17,11 @@
  *    (certifique-se de que `databaseURL` esteja preenchido com a URL do Passo 2).
  */
 export const firebaseConfig = {
-  apiKey: "COLE_SUA_API_KEY_AQUI",
-  authDomain: "SEU_PROJETO.firebaseapp.com",
-  databaseURL: "https://SEU_PROJETO-default-rtdb.firebaseio.com",
-  projectId: "SEU_PROJETO",
-  storageBucket: "SEU_PROJETO.firebasestorage.app",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:0000000000000000000000"
+  apiKey: "AIzaSyA0UH7TmWnqKxGYCO2FpGRBaOFpvz2tsKA",
+  authDomain: "tally-igreja.firebaseapp.com",
+  databaseURL: "https://tally-igreja-default-rtdb.firebaseio.com",
+  projectId: "tally-igreja",
+  storageBucket: "tally-igreja.firebasestorage.app",
+  messagingSenderId: "758126410058",
+  appId: "1:758126410058:web:6edf6bbffe977e7c72e9b3"
 };
