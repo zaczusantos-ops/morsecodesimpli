@@ -1,0 +1,5 @@
+# Segredos locais e dependências da ponte OBS
+bridge-obs/config.json
+bridge-obs/node_modules/
+.DS_Store
+Thumbs.db

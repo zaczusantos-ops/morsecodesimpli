@@ -1,5 +1,6 @@
 /**
  * dock.js — Painel embutível ultra-compacto para OBS Studio (Custom Browser Dock).
+ * Inclui conexão direta opcional ao OBS WebSocket v5 local (sem Node.js / sem terminal).
  * Uso direto via URL: ./dock.html?sala=culto-principal&station=OBS%20Dock
  */
 
@@ -7,15 +8,28 @@ import {
   createRoomSession,
   sanitizeName,
   sanitizeRoomId
-} from "./sync-adapter.js?v=4";
+} from "./sync-adapter.js?v=5";
+import { createObsWsClient } from "./obs-ws-client.js?v=5";
 
 const QUICK_REPLIES = ["Segura 1 min", "Abre plano", "Fecha", "Cortando"];
+const OBS_STORAGE_KEY = "tally_obs_ws_cfg";
 
 const dom = {
   connDot: document.getElementById("dock-conn-dot"),
   roomLabel: document.getElementById("dock-room-label"),
   connText: document.getElementById("dock-conn-text"),
   syncToggle: document.getElementById("dock-sync-toggle"),
+
+  obsBtn: document.getElementById("dock-obs-btn"),
+  obsDot: document.getElementById("dock-obs-dot"),
+  obsPanel: document.getElementById("dock-obs-panel"),
+  obsPort: document.getElementById("dock-obs-port"),
+  obsPass: document.getElementById("dock-obs-pass"),
+  obsAuto: document.getElementById("dock-obs-auto"),
+  obsConnect: document.getElementById("dock-obs-connect"),
+  obsDisconnect: document.getElementById("dock-obs-disconnect"),
+  obsStatus: document.getElementById("dock-obs-status"),
+
   requestsBar: document.getElementById("dock-requests-bar"),
   camsGrid: document.getElementById("dock-cams-grid"),
   feedback: document.getElementById("dock-feedback"),
@@ -44,11 +58,41 @@ function getClientId() {
   }
 }
 
+function loadObsConfig() {
+  try {
+    const raw = localStorage.getItem(OBS_STORAGE_KEY);
+    if (!raw) return { port: 4455, password: "", autoConnect: true, configured: false };
+    const parsed = JSON.parse(raw);
+    return {
+      port: Math.min(65535, Math.max(1, Number(parsed?.port) || 4455)),
+      password: String(parsed?.password || ""),
+      autoConnect: parsed?.autoConnect !== false,
+      configured: true
+    };
+  } catch (_) {
+    return { port: 4455, password: "", autoConnect: true, configured: false };
+  }
+}
+
+function saveObsConfig(cfg) {
+  try {
+    localStorage.setItem(OBS_STORAGE_KEY, JSON.stringify({
+      port: Math.min(65535, Math.max(1, Number(cfg.port) || 4455)),
+      password: String(cfg.password || ""),
+      autoConnect: Boolean(cfg.autoConnect)
+    }));
+  } catch (_) {}
+}
+
 const dockState = {
   clientId: getClientId(),
   room: "culto-principal",
   stationName: "OBS Dock",
   session: null,
+  obsClient: null,
+  obsConnected: false,
+  obsCurrentScene: "",
+  isObsPanelOpen: false,
   activeCamId: "cam-1",
   syncMode: "manual",
   cameras: [],
@@ -76,13 +120,71 @@ function showFeedback(text) {
   if (dockState.feedbackTimer) window.clearTimeout(dockState.feedbackTimer);
   dom.feedback.textContent = text;
   dom.feedback.hidden = false;
-  dockState.feedbackTimer = window.setTimeout(() => { dom.feedback.hidden = true; }, 3000);
+  dockState.feedbackTimer = window.setTimeout(() => { dom.feedback.hidden = true; }, 3200);
 }
 
 function renderSyncButton() {
   const isObs = dockState.syncMode === "obs";
   dom.syncToggle.classList.toggle("is-obs-auto", isObs);
   dom.syncToggle.textContent = isObs ? "OBS Auto" : "Manual";
+}
+
+function renderObsUi(status, message) {
+  dom.obsDot.className = "obs-dot";
+  dom.obsStatus.className = "dock-obs-status";
+  if (status === "connected") {
+    dockState.obsConnected = true;
+    dom.obsDot.classList.add("is-connected");
+    dom.obsStatus.classList.add("is-connected");
+    dom.obsConnect.hidden = true;
+    dom.obsDisconnect.hidden = false;
+  } else if (status === "connecting" || status === "reconnecting") {
+    dockState.obsConnected = false;
+    dom.obsDot.classList.add("is-connecting");
+    dom.obsConnect.hidden = true;
+    dom.obsDisconnect.hidden = false;
+  } else if (status === "error") {
+    dockState.obsConnected = false;
+    dom.obsDot.classList.add("is-error");
+    dom.obsStatus.classList.add("is-error");
+    dom.obsConnect.hidden = false;
+    dom.obsDisconnect.hidden = true;
+  } else {
+    dockState.obsConnected = false;
+    dom.obsConnect.hidden = false;
+    dom.obsDisconnect.hidden = true;
+  }
+  const sceneSuffix = dockState.obsConnected && dockState.obsCurrentScene
+    ? ` • Cena: "${dockState.obsCurrentScene}"`
+    : "";
+  dom.obsStatus.textContent = `${message}${sceneSuffix}`;
+}
+
+function resolveCamForObsScene(sceneName) {
+  const clean = String(sceneName || "").trim();
+  if (!clean) return null;
+  const exact = dockState.cameras.find((c) => (c.obsSceneName || "").trim() === clean);
+  if (exact) return exact;
+  const lower = clean.toLowerCase();
+  return dockState.cameras.find((c) => (c.obsSceneName || "").trim().toLowerCase() === lower) || null;
+}
+
+async function applyObsScene(sceneName) {
+  dockState.obsCurrentScene = sceneName;
+  if (dockState.obsConnected) {
+    dom.obsStatus.textContent = `Conectado ao OBS • Cena: "${sceneName}"`;
+  }
+  if (!dockState.session || dockState.syncMode !== "obs") return;
+
+  const target = resolveCamForObsScene(sceneName);
+  if (!target || target.id === dockState.activeCamId) return;
+
+  try {
+    await dockState.session.setActiveCam(target.id, { isManualOverride: false });
+    showFeedback(`OBS → ${target.name}`);
+  } catch (err) {
+    console.error("[OBS Dock] Erro ao sincronizar cena:", err);
+  }
 }
 
 function renderRequests() {
@@ -113,7 +215,9 @@ function renderRequests() {
     ignBtn.className = "dock-req-ign";
     ignBtn.textContent = "✕";
     ignBtn.title = "Ignorar pedido";
-    ignBtn.addEventListener("click", () => dockState.session?.dismissCutRequest(cam.id));
+    ignBtn.addEventListener("click", async () => {
+      try { await dockState.session?.dismissCutRequest(cam.id); } catch (_) { showFeedback("Erro ao ignorar"); }
+    });
 
     row.appendChild(label);
     row.appendChild(cutBtn);
@@ -237,6 +341,55 @@ async function init() {
   dom.roomLabel.textContent = dockState.room;
   dom.roomLabel.title = `${dockState.stationName} • ${dockState.room}`;
 
+  // Configura painel OBS WebSocket direto (zero terminal)
+  const obsCfg = loadObsConfig();
+  dom.obsPort.value = String(obsCfg.port);
+  dom.obsPass.value = obsCfg.password;
+  dom.obsAuto.checked = obsCfg.autoConnect;
+
+  dockState.obsClient = createObsWsClient({
+    onStatus({ status, message }) {
+      renderObsUi(status, message);
+    },
+    onSceneChange(sceneName) {
+      applyObsScene(sceneName);
+    }
+  });
+
+  dom.obsBtn.addEventListener("click", () => {
+    dockState.isObsPanelOpen = !dockState.isObsPanelOpen;
+    dom.obsPanel.hidden = !dockState.isObsPanelOpen;
+    dom.obsBtn.setAttribute("aria-expanded", String(dockState.isObsPanelOpen));
+  });
+
+  dom.obsConnect.addEventListener("click", () => {
+    const cfg = {
+      port: Number(dom.obsPort.value) || 4455,
+      password: dom.obsPass.value,
+      autoConnect: dom.obsAuto.checked
+    };
+    saveObsConfig(cfg);
+    dockState.obsClient.connect({ host: "127.0.0.1", port: cfg.port, password: cfg.password });
+  });
+
+  dom.obsDisconnect.addEventListener("click", () => {
+    saveObsConfig({
+      port: Number(dom.obsPort.value) || 4455,
+      password: dom.obsPass.value,
+      autoConnect: false
+    });
+    dom.obsAuto.checked = false;
+    dockState.obsClient.disconnect();
+  });
+
+  dom.obsAuto.addEventListener("change", () => {
+    saveObsConfig({
+      port: Number(dom.obsPort.value) || 4455,
+      password: dom.obsPass.value,
+      autoConnect: dom.obsAuto.checked
+    });
+  });
+
   for (const label of QUICK_REPLIES) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -254,6 +407,9 @@ async function init() {
     try {
       await dockState.session.setSyncMode(next);
       showFeedback(next === "obs" ? "OBS Auto ativado" : "Manual ativado");
+      if (next === "obs" && dockState.obsConnected && dockState.obsCurrentScene) {
+        applyObsScene(dockState.obsCurrentScene);
+      }
     } catch (err) {
       console.error("[OBS Dock] Erro ao alternar modo:", err);
       showFeedback("Erro ao alternar modo");
@@ -329,6 +485,14 @@ async function init() {
       }
     }
   });
+
+  if (obsCfg.configured && obsCfg.autoConnect) {
+    dockState.obsClient.connect({
+      host: "127.0.0.1",
+      port: obsCfg.port,
+      password: obsCfg.password
+    });
+  }
 }
 
 init();

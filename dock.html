@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141519">
+  <meta name="theme-color" content="#141518">
   <meta name="color-scheme" content="dark">
   <title>OBS Dock — Tally Live</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./dock.css?v=4">
+  <link rel="stylesheet" href="./dock.css?v=5">
 </head>
 <body>
   <header class="dock-header">
@@ -17,15 +17,67 @@
       <span id="dock-conn-text" class="dock-conn-text">Online</span>
     </div>
 
-    <button
-      id="dock-sync-toggle"
-      type="button"
-      class="dock-sync-btn"
-      title="Alternar sincronia automática com OBS vs Manual"
-    >
-      Manual
-    </button>
+    <div class="dock-header-actions">
+      <button
+        id="dock-obs-btn"
+        type="button"
+        class="dock-obs-btn"
+        aria-expanded="false"
+        aria-controls="dock-obs-panel"
+        title="Conectar direto ao OBS WebSocket local (sem terminal)"
+      >
+        <span id="dock-obs-dot" class="obs-dot"></span>
+        <span>OBS</span>
+      </button>
+
+      <button
+        id="dock-sync-toggle"
+        type="button"
+        class="dock-sync-btn"
+        title="Alternar sincronia automática com OBS vs Manual"
+      >
+        Manual
+      </button>
+    </div>
   </header>
+
+  <!-- Painel compacto OBS WebSocket direto (sem Node.js / sem terminal) -->
+  <section id="dock-obs-panel" class="dock-obs-panel" aria-label="Conexão direta OBS WebSocket" hidden>
+    <div class="dock-obs-row">
+      <input
+        id="dock-obs-port"
+        type="number"
+        class="dock-obs-input dock-obs-port"
+        value="4455"
+        min="1"
+        max="65535"
+        placeholder="4455"
+        aria-label="Porta do OBS WebSocket"
+      >
+      <input
+        id="dock-obs-pass"
+        type="password"
+        class="dock-obs-input dock-obs-pass"
+        placeholder="Senha WebSocket (vazio se sem)"
+        autocomplete="off"
+        aria-label="Senha do OBS WebSocket"
+      >
+    </div>
+
+    <div class="dock-obs-row dock-obs-row-actions">
+      <label class="dock-obs-check">
+        <input id="dock-obs-auto" type="checkbox" checked>
+        <span>Auto-conectar</span>
+      </label>
+
+      <button id="dock-obs-connect" type="button" class="dock-obs-action">Conectar</button>
+      <button id="dock-obs-disconnect" type="button" class="dock-obs-action is-secondary" hidden>Desconectar</button>
+    </div>
+
+    <div id="dock-obs-status" class="dock-obs-status">
+      Salvo apenas neste notebook. Ative em Ferramentas → WebSocket no OBS.
+    </div>
+  </section>
 
   <div id="dock-requests-bar" class="dock-requests-bar" role="alert" aria-live="assertive" hidden></div>
 
@@ -70,6 +122,6 @@
     </div>
   </section>
 
-  <script type="module" src="./dock.js?v=4"></script>
+  <script type="module" src="./dock.js?v=5"></script>
 </body>
 </html>

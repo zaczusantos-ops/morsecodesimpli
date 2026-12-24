@@ -7,12 +7,15 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline/promises";
+import { stdin as input, stdout as output } from "node:process";
 import { fileURLToPath } from "node:url";
 import { OBSWebSocket } from "obs-websocket-js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = path.join(__dirname, "config.json");
 const SCENES_MAP_PATH = path.join(__dirname, "scenes.map.json");
+const DEFAULT_DB_URL = "https://tally-igreja-default-rtdb.firebaseio.com";
 
 function loadJson(filePath, fallback = null) {
   try {
@@ -36,13 +39,38 @@ function sanitizeRoomId(raw) {
   return cleaned.length < 2 ? "culto-principal" : cleaned;
 }
 
-if (!fs.existsSync(CONFIG_PATH)) {
-  console.error("Arquivo config.json não encontrado.");
-  console.error("Copie config.example.json para config.json e preencha a senha do OBS e a URL do Firebase.");
-  process.exit(1);
+async function runSetupWizard() {
+  const rl = readline.createInterface({ input, output });
+  try {
+    console.log("\n=== Configuracao rapida — Tally Live OBS Bridge ===");
+    const passAns = await rl.question("Senha do WebSocket do OBS (Enter se sem senha): ");
+    const portAns = (await rl.question("Porta do WebSocket [4455]: ")).trim() || "4455";
+    const roomAns = (await rl.question("Codigo da sala [culto-principal]: ")).trim() || "culto-principal";
+    const dbAns = (await rl.question(`URL do Firebase [${DEFAULT_DB_URL}]: `)).trim() || DEFAULT_DB_URL;
+
+    const generated = {
+      obs: {
+        url: `ws://127.0.0.1:${Number(portAns) || 4455}`,
+        password: passAns.trim()
+      },
+      firebase: {
+        databaseURL: dbAns.replace(/\/+$/, ""),
+        room: sanitizeRoomId(roomAns),
+        authToken: ""
+      },
+      fallbackCamId: "",
+      updatedBy: "OBS Bridge",
+      reconnectDelayMs: 4000
+    };
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(generated, null, 2) + "\n", "utf8");
+    console.log(`\nSalvo em ${CONFIG_PATH}!\n`);
+    return generated;
+  } finally {
+    rl.close();
+  }
 }
 
-const config = loadJson(CONFIG_PATH);
+const config = fs.existsSync(CONFIG_PATH) ? loadJson(CONFIG_PATH) : await runSetupWizard();
 const scenesMap = loadJson(SCENES_MAP_PATH, {});
 
 const obsUrl = String(config?.obs?.url || "ws://127.0.0.1:4455").trim();

@@ -89,6 +89,99 @@ button:focus-visible, input:focus-visible {
 
 .dock-sync-btn:hover { background: var(--obs-surface-hover); }
 
+.dock-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dock-obs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  min-height: 26px;
+  border-radius: 3px;
+  border: 1px solid var(--obs-border);
+  background: var(--obs-surface);
+  color: var(--obs-text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.dock-obs-btn:hover { background: var(--obs-surface-hover); }
+.obs-dot { width: 6px; height: 6px; border-radius: 50%; background: #52525B; flex-shrink: 0; }
+.obs-dot.is-connected { background: var(--ok); }
+.obs-dot.is-connecting { background: var(--amber); }
+.obs-dot.is-error { background: var(--live); }
+
+.dock-obs-panel {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  background: #101114;
+  border-bottom: 1px solid var(--obs-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dock-obs-row { display: flex; align-items: center; gap: 5px; }
+.dock-obs-row-actions { justify-content: space-between; }
+
+.dock-obs-input {
+  min-height: 26px;
+  padding: 0 6px;
+  border-radius: 3px;
+  border: 1px solid var(--obs-border);
+  background: var(--obs-bg);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.dock-obs-port { width: 62px; flex-shrink: 0; font-family: ui-monospace, monospace; }
+.dock-obs-pass { flex: 1; }
+
+.dock-obs-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--obs-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dock-obs-action {
+  min-height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 3px;
+  background: var(--blue);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dock-obs-action:hover { background: #0369A1; }
+.dock-obs-action.is-secondary {
+  background: var(--obs-surface);
+  border: 1px solid var(--obs-border);
+  color: var(--obs-text);
+}
+
+.dock-obs-status {
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--obs-muted);
+  word-break: break-word;
+}
+
+.dock-obs-status.is-connected { color: #86EFAC; }
+.dock-obs-status.is-error { color: #FCA5A5; }
+
 .dock-sync-btn.is-obs-auto {
   background: #0C1F2E;
   border-color: var(--blue);
