@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tally Live Maskable">
   <rect width="512" height="512" fill="#0A0A0A"/>
-  <rect x="96" y="120" width="144" height="212" rx="28" fill="#EF4444"/>
-  <circle cx="168" cy="182" r="18" fill="#FFFFFF"/>
-  <rect x="130" y="262" width="76" height="18" rx="9" fill="#FFFFFF" opacity="0.92"/>
-  <rect x="272" y="120" width="144" height="212" rx="28" fill="#14181F" stroke="#10B981" stroke-width="10"/>
-  <circle cx="344" cy="182" r="14" fill="#10B981"/>
-  <rect x="306" y="262" width="76" height="16" rx="8" fill="#475569"/>
-  <rect x="96" y="358" width="320" height="48" rx="24" fill="#121A24" stroke="#06B6D4" stroke-width="8"/>
-  <circle cx="132" cy="382" r="9" fill="#06B6D4"/>
-  <rect x="158" y="375" width="154" height="14" rx="7" fill="#E2E8F0" opacity="0.85"/>
+  <rect x="104" y="122" width="140" height="208" rx="16" fill="#C81E1E"/>
+  <rect x="158" y="172" width="32" height="32" rx="5" fill="#FFFFFF"/>
+  <rect x="136" y="252" width="76" height="18" rx="3" fill="#FFFFFF"/>
+  <rect x="268" y="122" width="140" height="208" rx="16" fill="#18181B" stroke="#3F3F46" stroke-width="8"/>
+  <rect x="324" y="174" width="28" height="28" rx="5" fill="#16A34A"/>
+  <rect x="300" y="252" width="76" height="16" rx="3" fill="#52525B"/>
+  <rect x="104" y="356" width="304" height="38" rx="8" fill="#111113" stroke="#27272A" stroke-width="6"/>
+  <rect x="124" y="369" width="12" height="12" rx="2" fill="#06B6D4"/>
+  <rect x="148" y="369" width="136" height="12" rx="2" fill="#71717A"/>
 </svg>
