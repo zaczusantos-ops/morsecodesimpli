@@ -1,0 +1,16 @@
+{
+  "name": "tally-live-bridge-obs",
+  "version": "1.0.0",
+  "description": "Ponte local OBS WebSocket (v5) -> Firebase Realtime Database para o Tally Live + Intercom",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "obs-websocket-js": "^5.0.8"
+  }
+}

@@ -1,9 +1,9 @@
 /**
  * sync-adapter.js
- * Camada unificada de sincronização em tempo real:
- * - Usa Firebase Realtime Database (SDK Modular oficial v13.5.1 via CDN) quando configurado.
- * - Usa automaticamente BroadcastChannel + localStorage ("Modo Demo Local") quando
- *   `firebaseConfig` estiver vazio ou com valores de exemplo/placeholder.
+ * Camada unificada de sincronização multi-câmera e multi-central:
+ * - Usa Firebase Realtime Database (SDK Modular v13.5.1 via CDN) quando configurado.
+ * - Usa BroadcastChannel + localStorage ("Modo Demo Local") quando `firebaseConfig`
+ *   estiver vazio/placeholder ou quando `?demo=1` for informado na URL.
  */
 
 import { firebaseConfig } from "./firebase-config.js";
@@ -13,14 +13,13 @@ const FIREBASE_APP_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERS
 const FIREBASE_DB_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-database.js`;
 
 const MAX_MESSAGE_LENGTH = 240;
-const MAX_STORED_MESSAGES = 50;
+const MAX_STORED_MESSAGES = 60;
+const MAX_CAM_NAME_LENGTH = 48;
+const MAX_OBS_SCENE_LENGTH = 80;
+const MAX_STATION_NAME_LENGTH = 40;
 const DEMO_HEARTBEAT_MS = 2000;
-const DEMO_PRESENCE_TTL_MS = 5500;
+const DEMO_PRESENCE_TTL_MS = 6000;
 
-/**
- * Normaliza o código da sala para um slug seguro compatível com URLs e
- * com a regex `/^[a-z0-9_-]{2,48}$/` de `database.rules.json`.
- */
 export function sanitizeRoomId(rawInput) {
   const cleaned = String(rawInput || "")
     .normalize("NFD")
@@ -32,111 +31,263 @@ export function sanitizeRoomId(rawInput) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 48);
 
-  if (cleaned.length < 2) {
-    return "culto-principal";
-  }
-  return cleaned;
+  return cleaned.length < 2 ? "culto-principal" : cleaned;
 }
 
-/**
- * Verifica se o objeto `firebaseConfig` possui credenciais reais configuradas.
- */
+export function sanitizeCamId(rawInput) {
+  const cleaned = String(rawInput || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+
+  return cleaned.length < 2 ? "" : cleaned;
+}
+
+export function sanitizeName(rawInput, fallback = "Sem nome", maxLen = MAX_CAM_NAME_LENGTH) {
+  const trimmed = String(rawInput || "").trim().slice(0, maxLen);
+  return trimmed || fallback;
+}
+
+export function isDemoModeForced() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("demo") === "1";
+  } catch (_) {
+    return false;
+  }
+}
+
 export function isFirebaseConfigured(config = firebaseConfig) {
   if (!config || typeof config !== "object") return false;
-
-  const requiredFields = ["apiKey", "databaseURL", "projectId"];
-  const placeholderPatterns = [
-    "cole_sua",
-    "seu_projeto",
-    "your_",
-    "replace_",
-    "example",
-    "placeholder",
-    "000000000000"
+  const required = ["apiKey", "databaseURL", "projectId"];
+  const placeholders = [
+    "cole_sua", "seu_projeto", "your_", "replace_", "example", "placeholder", "000000000000"
   ];
-
-  for (const key of requiredFields) {
+  for (const key of required) {
     const val = String(config[key] || "").trim();
     if (!val) return false;
     const lower = val.toLowerCase();
-    if (placeholderPatterns.some((pat) => lower.includes(pat))) {
-      return false;
-    }
+    if (placeholders.some((p) => lower.includes(p))) return false;
   }
-
-  const dbUrl = String(config.databaseURL).trim();
-  if (!dbUrl.startsWith("https://")) return false;
-
-  return true;
+  return String(config.databaseURL).trim().startsWith("https://");
 }
 
-function generateId(prefix = "m") {
-  const rand = Math.random().toString(36).slice(2, 10);
-  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+export function shouldUseDemoMode() {
+  return isDemoModeForced() || !isFirebaseConfigured(firebaseConfig);
+}
+
+export function getDefaultCameras() {
+  return {
+    "cam-1": {
+      id: "cam-1",
+      name: "Câmera Principal",
+      order: 0,
+      obsSceneName: "",
+      status: "live",
+      requestingCut: false,
+      requestAt: 0
+    },
+    "cam-2": {
+      id: "cam-2",
+      name: "Câmera de Corte",
+      order: 1,
+      obsSceneName: "",
+      status: "standby",
+      requestingCut: false,
+      requestAt: 0
+    }
+  };
 }
 
 function getDefaultState() {
   return {
-    activeCam: "principal",
+    activeCamId: "cam-1",
+    syncMode: "manual",
     updatedAt: Date.now(),
-    updatedBy: "transmissao"
+    updatedBy: "Central"
   };
 }
 
-function getDefaultCutRequest() {
+function generateId(prefix = "id") {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+export function normalizeCameraList(camerasMap) {
+  if (!camerasMap || typeof camerasMap !== "object") return [];
+  return Object.entries(camerasMap)
+    .map(([key, cam]) => ({
+      id: sanitizeCamId(cam?.id || key) || key,
+      name: sanitizeName(cam?.name, key, MAX_CAM_NAME_LENGTH),
+      order: Number.isFinite(Number(cam?.order)) ? Number(cam.order) : 99,
+      obsSceneName: String(cam?.obsSceneName || "").trim().slice(0, MAX_OBS_SCENE_LENGTH),
+      status: cam?.status === "live" ? "live" : "standby",
+      requestingCut: cam?.requestingCut === true,
+      requestAt: Number(cam?.requestAt) || 0
+    }))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+function generateNextCamId(existingCameras) {
+  let maxNum = 0;
+  for (const key of Object.keys(existingCameras || {})) {
+    const match = /^cam-(\d+)$/.exec(key);
+    if (match) {
+      maxNum = Math.max(maxNum, Number(match[1]));
+    }
+  }
+  let candidate = `cam-${maxNum + 1}`;
+  while (existingCameras && existingCameras[candidate]) {
+    maxNum += 1;
+    candidate = `cam-${maxNum + 1}`;
+  }
+  return candidate;
+}
+
+function normalizeMessage(childKey, val) {
+  if (!val || typeof val.text !== "string") return null;
+  const senderRole = val.senderRole === "cam" ? "cam" : "station";
   return {
-    status: "idle",
-    requestedAt: 0,
-    updatedAt: Date.now(),
-    actor: "corte"
+    id: String(val.id || childKey),
+    senderId: String(val.senderId || senderRole).slice(0, 64),
+    senderRole,
+    senderName: sanitizeName(val.senderName, senderRole === "cam" ? "Câmera" : "Central", MAX_CAM_NAME_LENGTH),
+    text: val.text.slice(0, MAX_MESSAGE_LENGTH),
+    createdAt: Number(val.createdAt) || Date.now()
   };
 }
 
 /**
- * Cria uma sessão sincronizada para uma sala e função ('transmissao' | 'corte').
+ * Leitura leve da lista de câmeras de uma sala (usada na tela inicial para o operador escolher).
  */
-export async function createRoomSession({ room, role, clientId, callbacks }) {
-  const safeRoom = sanitizeRoomId(room);
-  const safeRole = role === "corte" ? "corte" : "transmissao";
-  const peerRole = safeRole === "transmissao" ? "corte" : "transmissao";
+export async function subscribeRoomCamerasPreview(rawRoom, onCameras) {
+  const room = sanitizeRoomId(rawRoom);
 
-  if (isFirebaseConfigured(firebaseConfig)) {
+  if (shouldUseDemoMode()) {
+    const storageKey = `tally_v2_demo_${room}`;
+    const channelName = `tally_v2_chan_${room}`;
+    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(channelName) : null;
+
+    const emit = () => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const parsed = raw ? JSON.parse(raw) : null;
+        const cams = parsed?.cameras && Object.keys(parsed.cameras).length > 0
+          ? parsed.cameras
+          : getDefaultCameras();
+        onCameras(normalizeCameraList(cams), "demo");
+      } catch (_) {
+        onCameras(normalizeCameraList(getDefaultCameras()), "demo");
+      }
+    };
+
+    const onMsg = () => emit();
+    const onStorage = (ev) => {
+      if (ev.key === storageKey) emit();
+    };
+    channel?.addEventListener("message", onMsg);
+    window.addEventListener("storage", onStorage);
+    emit();
+
+    return () => {
+      channel?.removeEventListener("message", onMsg);
+      channel?.close();
+      window.removeEventListener("storage", onStorage);
+    };
+  }
+
+  try {
+    const [appMod, dbMod] = await Promise.all([
+      import(FIREBASE_APP_CDN),
+      import(FIREBASE_DB_CDN)
+    ]);
+    const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+    const db = dbMod.getDatabase(app);
+    const camsRef = dbMod.ref(db, `rooms/${room}/cameras`);
+    const unsub = dbMod.onValue(
+      camsRef,
+      (snap) => {
+        if (!snap.exists()) {
+          onCameras(normalizeCameraList(getDefaultCameras()), "firebase");
+          return;
+        }
+        onCameras(normalizeCameraList(snap.val()), "firebase");
+      },
+      () => {
+        onCameras(normalizeCameraList(getDefaultCameras()), "firebase");
+      }
+    );
+    return () => {
+      try { unsub(); } catch (_) {}
+    };
+  } catch (_) {
+    onCameras(normalizeCameraList(getDefaultCameras()), "demo");
+    return () => {};
+  }
+}
+
+/**
+ * Cria sessão em tempo real para uma sala.
+ * @param {object} opts
+ * @param {string} opts.room
+ * @param {'station'|'cam'} opts.role
+ * @param {string} [opts.camId] - Obrigatório quando role === 'cam'
+ * @param {string} [opts.displayName] - Nome da central (ex.: "Mesa OBS")
+ * @param {'station'|'obs-dock'} [opts.stationKind]
+ * @param {string} opts.clientId
+ * @param {object} opts.callbacks
+ */
+export async function createRoomSession({
+  room,
+  role,
+  camId = "cam-2",
+  displayName = "Central",
+  stationKind = "station",
+  clientId,
+  callbacks
+}) {
+  const safeRoom = sanitizeRoomId(room);
+  const safeRole = role === "cam" ? "cam" : "station";
+  const safeCamId = sanitizeCamId(camId) || "cam-2";
+  const safeStationName = sanitizeName(displayName, stationKind === "obs-dock" ? "OBS Dock" : "Central", MAX_STATION_NAME_LENGTH);
+  const safeKind = stationKind === "obs-dock" ? "obs-dock" : "station";
+
+  if (!shouldUseDemoMode()) {
     try {
       return await createFirebaseSession({
         room: safeRoom,
         role: safeRole,
-        peerRole,
+        camId: safeCamId,
+        stationName: safeStationName,
+        stationKind: safeKind,
         clientId,
         callbacks
       });
     } catch (err) {
-      if (callbacks?.onError) {
-        callbacks.onError(err);
-      }
-      // Se falhar a importação/conexão inicial por config inválida, cai com segurança para Demo Local
-      return createDemoSession({
-        room: safeRoom,
-        role: safeRole,
-        peerRole,
-        clientId,
-        callbacks
-      });
+      callbacks?.onError?.(err);
     }
   }
 
   return createDemoSession({
     room: safeRoom,
     role: safeRole,
-    peerRole,
+    camId: safeCamId,
+    stationName: safeStationName,
+    stationKind: safeKind,
     clientId,
     callbacks
   });
 }
 
 /* ==========================================================================
-   IMPLEMENTAÇÃO 1: FIREBASE REALTIME DATABASE (SDK MODULAR CDN)
+   MODO 1: FIREBASE REALTIME DATABASE (SDK MODULAR v13.5.1 CDN)
    ========================================================================== */
-async function createFirebaseSession({ room, role, peerRole, clientId, callbacks }) {
+async function createFirebaseSession({ room, role, camId, stationName, stationKind, clientId, callbacks }) {
   const [appMod, dbMod] = await Promise.all([
     import(FIREBASE_APP_CDN),
     import(FIREBASE_DB_CDN)
@@ -144,217 +295,362 @@ async function createFirebaseSession({ room, role, peerRole, clientId, callbacks
 
   const { initializeApp, getApps, getApp } = appMod;
   const {
-    getDatabase,
-    ref,
-    set,
-    update,
-    remove,
-    onValue,
-    onDisconnect,
-    serverTimestamp,
-    query,
-    orderByChild,
-    limitToLast
+    getDatabase, ref, set, update, remove, onValue, onDisconnect,
+    serverTimestamp, query, orderByChild, limitToLast
   } = dbMod;
 
   const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   const db = getDatabase(app);
 
   const stateRef = ref(db, `rooms/${room}/state`);
-  const cutRef = ref(db, `rooms/${room}/cutRequest`);
+  const camerasRef = ref(db, `rooms/${room}/cameras`);
+  const stationsRef = ref(db, `rooms/${room}/stations`);
+  const presenceRef = ref(db, `rooms/${room}/presence`);
   const messagesRef = ref(db, `rooms/${room}/messages`);
-  const myPresenceRef = ref(db, `rooms/${room}/presence/${role}/${clientId}`);
-  const peerPresenceRef = ref(db, `rooms/${room}/presence/${peerRole}`);
   const connectedRef = ref(db, ".info/connected");
+
+  const myStationRef = ref(db, `rooms/${room}/stations/${clientId}`);
+  const myCamPresenceRef = ref(db, `rooms/${room}/presence/${camId}/${clientId}`);
+  const myCutFeedbackRef = ref(db, `rooms/${room}/cutFeedback/${camId}`);
 
   let destroyed = false;
   let selfOnline = false;
-  let peerOnline = false;
-  let latestCutRequest = getDefaultCutRequest();
+  let latestState = getDefaultState();
+  let latestCameras = {};
+  let latestStations = {};
+  let latestCamPresence = {};
   let latestMessages = [];
+  let seededDefaults = false;
 
-  const unsubscribers = [];
+  const unsubs = [];
 
   function emitConnection() {
     if (destroyed) return;
+    const stationsList = Object.values(latestStations || {})
+      .filter((s) => s && s.online === true)
+      .map((s) => ({
+        id: String(s.id || ""),
+        name: sanitizeName(s.name, "Central", MAX_STATION_NAME_LENGTH),
+        kind: s.kind === "obs-dock" ? "obs-dock" : "station"
+      }));
+
+    const onlineCamMap = {};
+    for (const [cid, clients] of Object.entries(latestCamPresence || {})) {
+      const count = clients && typeof clients === "object" ? Object.keys(clients).length : 0;
+      if (count > 0) onlineCamMap[cid] = count;
+    }
+
     callbacks?.onConnectionChange?.({
       selfOnline,
-      peerOnline,
-      mode: "firebase"
+      mode: "firebase",
+      stations: stationsList,
+      onlineCamMap
     });
   }
 
-  // 1. Conexão local + onDisconnect() para presença confiável
-  const unsubConn = onValue(connectedRef, async (snap) => {
+  function getMySenderName() {
+    if (role === "station") return stationName;
+    const cam = latestCameras?.[camId];
+    return sanitizeName(cam?.name, camId, MAX_CAM_NAME_LENGTH);
+  }
+
+  // 1. Conexão e presença (onDisconnect)
+  unsubs.push(onValue(connectedRef, async (snap) => {
     if (destroyed) return;
     selfOnline = snap.val() === true;
     emitConnection();
 
     if (selfOnline) {
       try {
-        await onDisconnect(myPresenceRef).remove();
-        if (!destroyed) {
-          await set(myPresenceRef, {
-            online: true,
-            updatedAt: serverTimestamp()
-          });
+        if (role === "station") {
+          await onDisconnect(myStationRef).remove();
+          if (!destroyed) {
+            await set(myStationRef, {
+              id: clientId,
+              name: stationName,
+              kind: stationKind,
+              online: true,
+              updatedAt: serverTimestamp()
+            });
+          }
+        } else {
+          await onDisconnect(myCamPresenceRef).remove();
+          if (!destroyed) {
+            await set(myCamPresenceRef, {
+              online: true,
+              name: getMySenderName(),
+              updatedAt: serverTimestamp()
+            });
+          }
         }
       } catch (err) {
         callbacks?.onError?.(err);
       }
     }
-  });
-  unsubscribers.push(unsubConn);
+  }));
 
-  // 2. Presença da outra ponta
-  const unsubPeer = onValue(peerPresenceRef, (snap) => {
+  // 2. Lista de Centrais online
+  unsubs.push(onValue(stationsRef, (snap) => {
     if (destroyed) return;
-    const val = snap.val();
-    peerOnline = Boolean(val && typeof val === "object" && Object.keys(val).length > 0);
+    latestStations = snap.exists() ? snap.val() : {};
     emitConnection();
-  });
-  unsubscribers.push(unsubPeer);
+  }));
 
-  // 3. Estado das câmeras (Tally Light)
-  const unsubState = onValue(stateRef, (snap) => {
+  // 3. Presença por câmera
+  unsubs.push(onValue(presenceRef, (snap) => {
+    if (destroyed) return;
+    latestCamPresence = snap.exists() ? snap.val() : {};
+    emitConnection();
+  }));
+
+  // 4. Estado da sala (activeCamId + syncMode)
+  unsubs.push(onValue(stateRef, (snap) => {
     if (destroyed) return;
     if (!snap.exists()) {
-      const initial = getDefaultState();
-      callbacks?.onStateChange?.(initial);
-      if (role === "transmissao") {
+      latestState = getDefaultState();
+      callbacks?.onStateChange?.(latestState);
+      if (role === "station" && !seededDefaults) {
         set(stateRef, {
-          activeCam: "principal",
+          activeCamId: "cam-1",
+          syncMode: "manual",
           updatedAt: serverTimestamp(),
-          updatedBy: "transmissao"
+          updatedBy: stationName
         }).catch(() => {});
       }
       return;
     }
-    const data = snap.val();
-    callbacks?.onStateChange?.({
-      activeCam: data.activeCam === "corte" ? "corte" : "principal",
-      updatedAt: Number(data.updatedAt) || Date.now(),
-      updatedBy: data.updatedBy === "corte" ? "corte" : "transmissao"
-    });
-  });
-  unsubscribers.push(unsubState);
+    const val = snap.val();
+    latestState = {
+      activeCamId: sanitizeCamId(val.activeCamId) || "cam-1",
+      syncMode: val.syncMode === "obs" ? "obs" : "manual",
+      updatedAt: Number(val.updatedAt) || Date.now(),
+      updatedBy: sanitizeName(val.updatedBy, "Central", 64)
+    };
+    callbacks?.onStateChange?.(latestState);
+  }));
 
-  // 4. Pedido de corte
-  const unsubCut = onValue(cutRef, (snap) => {
+  // 5. Câmeras dinâmicas
+  unsubs.push(onValue(camerasRef, (snap) => {
     if (destroyed) return;
     if (!snap.exists()) {
-      latestCutRequest = getDefaultCutRequest();
-      callbacks?.onCutRequestChange?.(latestCutRequest);
+      const defaults = getDefaultCameras();
+      latestCameras = defaults;
+      callbacks?.onCamerasChange?.(normalizeCameraList(defaults), defaults);
+      if (role === "station" && !seededDefaults) {
+        seededDefaults = true;
+        update(ref(db), {
+          [`rooms/${room}/cameras`]: defaults
+        }).catch(() => {});
+      }
       return;
     }
-    const data = snap.val();
-    latestCutRequest = {
-      status: ["idle", "pending", "accepted", "dismissed", "cancelled"].includes(data.status)
-        ? data.status
-        : "idle",
-      requestedAt: Number(data.requestedAt) || 0,
-      updatedAt: Number(data.updatedAt) || Date.now(),
-      actor: data.actor === "transmissao" ? "transmissao" : "corte"
-    };
-    callbacks?.onCutRequestChange?.(latestCutRequest);
-  });
-  unsubscribers.push(unsubCut);
+    seededDefaults = true;
+    const rawCams = snap.val();
+    latestCameras = rawCams && typeof rawCams === "object" ? rawCams : {};
+    callbacks?.onCamerasChange?.(normalizeCameraList(latestCameras), latestCameras);
+  }));
 
-  // 5. Mensagens de chat (ordenadas e limitadas)
-  const messagesQuery = query(messagesRef, orderByChild("createdAt"), limitToLast(MAX_STORED_MESSAGES));
-  const unsubMessages = onValue(messagesQuery, (snap) => {
-    if (destroyed) return;
-    const list = [];
-    snap.forEach((childSnap) => {
-      const val = childSnap.val();
-      if (val && typeof val.text === "string") {
-        list.push({
-          id: String(val.id || childSnap.key),
-          sender: val.sender === "corte" ? "corte" : "transmissao",
-          text: val.text.slice(0, MAX_MESSAGE_LENGTH),
-          createdAt: Number(val.createdAt) || Date.now()
+  // 6. Feedback de pedido de corte (para o operador da câmera)
+  if (role === "cam") {
+    unsubs.push(onValue(myCutFeedbackRef, (snap) => {
+      if (destroyed || !snap.exists()) return;
+      const val = snap.val();
+      if (val && ["dismissed", "accepted", "cancelled"].includes(val.type)) {
+        callbacks?.onCutFeedback?.({
+          type: val.type,
+          updatedAt: Number(val.updatedAt) || Date.now()
         });
       }
+    }));
+  }
+
+  // 7. Mensagens de chat
+  const msgQuery = query(messagesRef, orderByChild("createdAt"), limitToLast(MAX_STORED_MESSAGES));
+  unsubs.push(onValue(msgQuery, (snap) => {
+    if (destroyed) return;
+    const list = [];
+    snap.forEach((child) => {
+      const msg = normalizeMessage(child.key, child.val());
+      if (msg) list.push(msg);
     });
     list.sort((a, b) => a.createdAt - b.createdAt);
     latestMessages = list;
     callbacks?.onMessagesChange?.(list);
-  });
-  unsubscribers.push(unsubMessages);
+  }));
 
   return {
     mode: "firebase",
     room,
     role,
+    camId,
+    stationName,
 
-    async setActiveCam(targetCam) {
-      if (role !== "transmissao") return;
-      const cam = targetCam === "corte" ? "corte" : "principal";
-      const multiUpdates = {
+    async setActiveCam(targetCamId, { isManualOverride = true } = {}) {
+      if (role !== "station") return;
+      const safeTarget = sanitizeCamId(targetCamId);
+      if (!safeTarget || !latestCameras[safeTarget]) return;
+
+      const nextSyncMode = isManualOverride ? "manual" : latestState.syncMode;
+      const prevSyncMode = latestState.syncMode;
+
+      const updates = {
         [`rooms/${room}/state`]: {
-          activeCam: cam,
+          activeCamId: safeTarget,
+          syncMode: nextSyncMode,
           updatedAt: serverTimestamp(),
-          updatedBy: "transmissao"
+          updatedBy: stationName
         }
       };
 
-      // Ao cortar para a Câmera de Corte, limpa automaticamente qualquer pedido pendente
-      if (cam === "corte" && latestCutRequest.status === "pending") {
-        multiUpdates[`rooms/${room}/cutRequest`] = {
-          status: "accepted",
-          requestedAt: latestCutRequest.requestedAt || Date.now(),
-          updatedAt: serverTimestamp(),
-          actor: "transmissao"
-        };
+      for (const [id, cam] of Object.entries(latestCameras)) {
+        const isLive = id === safeTarget;
+        updates[`rooms/${room}/cameras/${id}/status`] = isLive ? "live" : "standby";
+        if (isLive && cam.requestingCut) {
+          updates[`rooms/${room}/cameras/${id}/requestingCut`] = false;
+          updates[`rooms/${room}/cameras/${id}/requestAt`] = 0;
+          updates[`rooms/${room}/cutFeedback/${id}`] = {
+            type: "accepted",
+            updatedAt: serverTimestamp()
+          };
+        }
       }
 
-      await update(ref(db), multiUpdates);
+      await update(ref(db), updates);
+      return { switchedToManual: isManualOverride && prevSyncMode === "obs" };
     },
 
-    async requestCut() {
-      if (role !== "corte") return;
-      await set(cutRef, {
-        status: "pending",
-        requestedAt: Date.now(),
+    async setSyncMode(mode) {
+      if (role !== "station") return;
+      const nextMode = mode === "obs" ? "obs" : "manual";
+      await set(stateRef, {
+        activeCamId: sanitizeCamId(latestState.activeCamId) || "cam-1",
+        syncMode: nextMode,
         updatedAt: serverTimestamp(),
-        actor: "corte"
+        updatedBy: stationName
       });
     },
 
-    async cancelCutRequest() {
-      if (role !== "corte") return;
-      await set(cutRef, {
-        status: "cancelled",
-        requestedAt: latestCutRequest.requestedAt || 0,
-        updatedAt: serverTimestamp(),
-        actor: "corte"
+    async addCamera({ name, obsSceneName = "" }) {
+      if (role !== "station") return null;
+      const cleanName = sanitizeName(name, "", MAX_CAM_NAME_LENGTH);
+      if (!cleanName) return null;
+
+      const newId = generateNextCamId(latestCameras);
+      const list = normalizeCameraList(latestCameras);
+      const nextOrder = list.length > 0 ? list[list.length - 1].order + 1 : 0;
+
+      const camObj = {
+        id: newId,
+        name: cleanName,
+        order: Math.min(nextOrder, 999),
+        obsSceneName: String(obsSceneName || "").trim().slice(0, MAX_OBS_SCENE_LENGTH),
+        status: "standby",
+        requestingCut: false,
+        requestAt: 0
+      };
+
+      await set(ref(db, `rooms/${room}/cameras/${newId}`), camObj);
+      return camObj;
+    },
+
+    async updateCamera(targetCamId, { name, obsSceneName }) {
+      if (role !== "station") return;
+      const id = sanitizeCamId(targetCamId);
+      const existing = latestCameras[id];
+      if (!id || !existing) return;
+
+      const updated = {
+        id,
+        name: name !== undefined ? sanitizeName(name, existing.name, MAX_CAM_NAME_LENGTH) : existing.name,
+        order: Number.isFinite(Number(existing.order)) ? Number(existing.order) : 0,
+        obsSceneName: obsSceneName !== undefined
+          ? String(obsSceneName || "").trim().slice(0, MAX_OBS_SCENE_LENGTH)
+          : String(existing.obsSceneName || "").slice(0, MAX_OBS_SCENE_LENGTH),
+        status: existing.status === "live" ? "live" : "standby",
+        requestingCut: existing.requestingCut === true,
+        requestAt: Number(existing.requestAt) || 0
+      };
+
+      await set(ref(db, `rooms/${room}/cameras/${id}`), updated);
+    },
+
+    async removeCamera(targetCamId) {
+      if (role !== "station") return { removed: false, reason: "forbidden" };
+      const id = sanitizeCamId(targetCamId);
+      const allIds = Object.keys(latestCameras || {});
+      if (!id || !latestCameras[id]) return { removed: false, reason: "not_found" };
+      if (allIds.length <= 1) return { removed: false, reason: "last_camera" };
+
+      const updates = {
+        [`rooms/${room}/cameras/${id}`]: null
+      };
+
+      if (latestState.activeCamId === id) {
+        const fallback = normalizeCameraList(latestCameras).find((c) => c.id !== id);
+        if (fallback) {
+          updates[`rooms/${room}/state`] = {
+            activeCamId: fallback.id,
+            syncMode: latestState.syncMode,
+            updatedAt: serverTimestamp(),
+            updatedBy: stationName
+          };
+          updates[`rooms/${room}/cameras/${fallback.id}/status`] = "live";
+        }
+      }
+
+      await update(ref(db), updates);
+      return { removed: true };
+    },
+
+    async requestCut(targetCamId = camId) {
+      const id = sanitizeCamId(targetCamId);
+      if (role !== "cam" || !id || !latestCameras[id]) return;
+      if (latestState.activeCamId === id) return;
+      await update(ref(db), {
+        [`rooms/${room}/cameras/${id}/requestingCut`]: true,
+        [`rooms/${room}/cameras/${id}/requestAt`]: Date.now()
       });
     },
 
-    async dismissCutRequest() {
-      if (role !== "transmissao") return;
-      await set(cutRef, {
-        status: "dismissed",
-        requestedAt: latestCutRequest.requestedAt || 0,
-        updatedAt: serverTimestamp(),
-        actor: "transmissao"
+    async cancelCutRequest(targetCamId = camId) {
+      const id = sanitizeCamId(targetCamId);
+      if (role !== "cam" || !id || !latestCameras[id]) return;
+      await update(ref(db), {
+        [`rooms/${room}/cameras/${id}/requestingCut`]: false,
+        [`rooms/${room}/cameras/${id}/requestAt`]: 0,
+        [`rooms/${room}/cutFeedback/${id}`]: {
+          type: "cancelled",
+          updatedAt: serverTimestamp()
+        }
+      });
+    },
+
+    async dismissCutRequest(targetCamId) {
+      const id = sanitizeCamId(targetCamId);
+      if (role !== "station" || !id || !latestCameras[id]) return;
+      await update(ref(db), {
+        [`rooms/${room}/cameras/${id}/requestingCut`]: false,
+        [`rooms/${room}/cameras/${id}/requestAt`]: 0,
+        [`rooms/${room}/cutFeedback/${id}`]: {
+          type: "dismissed",
+          updatedAt: serverTimestamp()
+        }
       });
     },
 
     async sendMessage(rawText) {
       const text = String(rawText || "").trim().slice(0, MAX_MESSAGE_LENGTH);
       if (!text) return;
-
       const msgId = generateId("msg");
-      const msgNodeRef = ref(db, `rooms/${room}/messages/${msgId}`);
-      await set(msgNodeRef, {
+      await set(ref(db, `rooms/${room}/messages/${msgId}`), {
         id: msgId,
-        sender: role,
+        senderId: role === "station" ? clientId : camId,
+        senderRole: role,
+        senderName: getMySenderName(),
         text,
         createdAt: serverTimestamp()
       });
 
-      // Mantém o histórico enxuto caso ultrapasse o limite
       if (latestMessages.length >= MAX_STORED_MESSAGES) {
         const oldest = latestMessages[0];
         if (oldest?.id) {
@@ -364,80 +660,84 @@ async function createFirebaseSession({ room, role, peerRole, clientId, callbacks
     },
 
     async clearMessages() {
-      if (role !== "transmissao") return;
+      if (role !== "station") return;
       await remove(messagesRef);
     },
 
     async destroy() {
       if (destroyed) return;
       destroyed = true;
-      for (const unsub of unsubscribers) {
-        try {
-          unsub();
-        } catch (_) {}
+      for (const fn of unsubs) {
+        try { fn(); } catch (_) {}
       }
+      const presRef = role === "station" ? myStationRef : myCamPresenceRef;
       try {
-        await onDisconnect(myPresenceRef).cancel();
-        await remove(myPresenceRef);
+        await onDisconnect(presRef).cancel();
+        await remove(presRef);
       } catch (_) {}
     }
   };
 }
 
 /* ==========================================================================
-   IMPLEMENTAÇÃO 2: MODO DEMO LOCAL (BroadcastChannel + localStorage)
+   MODO 2: DEMO LOCAL (BroadcastChannel + localStorage)
    ========================================================================== */
-function createDemoSession({ room, role, peerRole, clientId, callbacks }) {
-  const storageKey = `tally_demo_data_${room}`;
-  const presenceKey = `tally_demo_presence_${room}`;
-  const channelName = `tally_demo_channel_${room}`;
+function createDemoSession({ room, role, camId, stationName, stationKind, clientId, callbacks }) {
+  const storageKey = `tally_v2_demo_${room}`;
+  const presenceKey = `tally_v2_pres_${room}`;
+  const channelName = `tally_v2_chan_${room}`;
 
   let destroyed = false;
-  const channel = typeof BroadcastChannel !== "undefined"
-    ? new BroadcastChannel(channelName)
-    : null;
+  const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(channelName) : null;
 
-  function readRoomData() {
+  function readData() {
     try {
       const raw = localStorage.getItem(storageKey);
       if (!raw) {
         return {
           state: getDefaultState(),
-          cutRequest: getDefaultCutRequest(),
-          messages: []
+          cameras: getDefaultCameras(),
+          messages: [],
+          cutFeedback: {}
         };
       }
       const parsed = JSON.parse(raw);
+      const cameras = parsed?.cameras && Object.keys(parsed.cameras).length > 0
+        ? parsed.cameras
+        : getDefaultCameras();
+      const state = parsed?.state?.activeCamId
+        ? {
+            activeCamId: sanitizeCamId(parsed.state.activeCamId) || Object.keys(cameras)[0],
+            syncMode: parsed.state.syncMode === "obs" ? "obs" : "manual",
+            updatedAt: Number(parsed.state.updatedAt) || Date.now(),
+            updatedBy: sanitizeName(parsed.state.updatedBy, "Central", 64)
+          }
+        : getDefaultState();
       return {
-        state: parsed?.state?.activeCam ? parsed.state : getDefaultState(),
-        cutRequest: parsed?.cutRequest?.status ? parsed.cutRequest : getDefaultCutRequest(),
-        messages: Array.isArray(parsed?.messages) ? parsed.messages.slice(-MAX_STORED_MESSAGES) : []
+        state,
+        cameras,
+        messages: Array.isArray(parsed?.messages) ? parsed.messages.slice(-MAX_STORED_MESSAGES) : [],
+        cutFeedback: parsed?.cutFeedback && typeof parsed.cutFeedback === "object" ? parsed.cutFeedback : {}
       };
     } catch (_) {
       return {
         state: getDefaultState(),
-        cutRequest: getDefaultCutRequest(),
-        messages: []
+        cameras: getDefaultCameras(),
+        messages: [],
+        cutFeedback: {}
       };
     }
   }
 
-  function writeRoomData(nextData, eventType = "sync") {
+  function writeData(next, type = "sync") {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(nextData));
+      localStorage.setItem(storageKey, JSON.stringify(next));
     } catch (_) {}
-    channel?.postMessage({ type: eventType, senderClient: clientId });
-    emitAllState(nextData);
+    channel?.postMessage({ type, from: clientId });
+    emitAll(next);
   }
 
-  function emitAllState(data = readRoomData()) {
-    if (destroyed) return;
-    callbacks?.onStateChange?.(data.state);
-    callbacks?.onCutRequestChange?.(data.cutRequest);
-    callbacks?.onMessagesChange?.(data.messages);
-  }
-
-  function readPresenceMap() {
+  function readPresence() {
     try {
       const raw = localStorage.getItem(presenceKey);
       return raw ? JSON.parse(raw) : {};
@@ -446,194 +746,293 @@ function createDemoSession({ room, role, peerRole, clientId, callbacks }) {
     }
   }
 
-  function touchPresence(isLeaving = false) {
+  function touchPresence(leaving = false) {
     const now = Date.now();
-    const map = readPresenceMap();
-    const nextMap = {};
-
-    for (const [id, info] of Object.entries(map)) {
-      if (info && now - Number(info.ts || 0) < DEMO_PRESENCE_TTL_MS) {
-        nextMap[id] = info;
+    const map = readPresence();
+    const next = {};
+    for (const [id, entry] of Object.entries(map)) {
+      if (entry && now - Number(entry.ts || 0) < DEMO_PRESENCE_TTL_MS) {
+        next[id] = entry;
       }
     }
-
-    if (isLeaving) {
-      delete nextMap[clientId];
+    if (leaving) {
+      delete next[clientId];
     } else {
-      nextMap[clientId] = { role, ts: now };
+      next[clientId] = {
+        id: clientId,
+        role,
+        camId: role === "cam" ? camId : "",
+        name: stationName,
+        kind: stationKind,
+        ts: now
+      };
     }
-
     try {
-      localStorage.setItem(presenceKey, JSON.stringify(nextMap));
+      localStorage.setItem(presenceKey, JSON.stringify(next));
     } catch (_) {}
-
-    return nextMap;
+    return next;
   }
 
-  function evaluatePresence(map = readPresenceMap()) {
+  function emitConnection(map = readPresence()) {
     if (destroyed) return;
     const now = Date.now();
-    const peerOnline = Object.values(map).some(
-      (entry) => entry && entry.role === peerRole && now - Number(entry.ts || 0) < DEMO_PRESENCE_TTL_MS
-    );
+    const stations = [];
+    const onlineCamMap = {};
+    for (const entry of Object.values(map)) {
+      if (!entry || now - Number(entry.ts || 0) >= DEMO_PRESENCE_TTL_MS) continue;
+      if (entry.role === "station") {
+        stations.push({
+          id: entry.id,
+          name: sanitizeName(entry.name, "Central", MAX_STATION_NAME_LENGTH),
+          kind: entry.kind === "obs-dock" ? "obs-dock" : "station"
+        });
+      } else if (entry.role === "cam" && entry.camId) {
+        onlineCamMap[entry.camId] = (onlineCamMap[entry.camId] || 0) + 1;
+      }
+    }
     callbacks?.onConnectionChange?.({
       selfOnline: navigator.onLine !== false,
-      peerOnline,
-      mode: "demo"
+      mode: "demo",
+      stations,
+      onlineCamMap
     });
   }
 
-  function handleChannelMessage(event) {
+  function emitAll(data = readData()) {
     if (destroyed) return;
-    const msgType = event?.data?.type;
-    if (msgType === "presence") {
-      evaluatePresence();
+    callbacks?.onStateChange?.(data.state);
+    callbacks?.onCamerasChange?.(normalizeCameraList(data.cameras), data.cameras);
+    callbacks?.onMessagesChange?.(
+      data.messages.map((m, i) => normalizeMessage(m?.id || String(i), m)).filter(Boolean)
+    );
+    if (role === "cam" && data.cutFeedback?.[camId]) {
+      callbacks?.onCutFeedback?.(data.cutFeedback[camId]);
+    }
+  }
+
+  function getMySenderName() {
+    if (role === "station") return stationName;
+    const cam = readData().cameras?.[camId];
+    return sanitizeName(cam?.name, camId, MAX_CAM_NAME_LENGTH);
+  }
+
+  const onMsg = (ev) => {
+    if (destroyed) return;
+    if (ev?.data?.type === "presence") {
+      emitConnection();
       return;
     }
-    emitAllState();
-    evaluatePresence();
-  }
+    emitAll();
+    emitConnection();
+  };
 
-  function handleStorageEvent(event) {
+  const onStorage = (ev) => {
     if (destroyed) return;
-    if (event.key === storageKey) {
-      emitAllState();
-    } else if (event.key === presenceKey) {
-      evaluatePresence();
-    }
-  }
+    if (ev.key === storageKey) emitAll();
+    if (ev.key === presenceKey) emitConnection();
+  };
 
-  function handleUnload() {
+  const onLeave = () => {
     touchPresence(true);
-    channel?.postMessage({ type: "presence", senderClient: clientId });
+    channel?.postMessage({ type: "presence", from: clientId });
+  };
+
+  channel?.addEventListener("message", onMsg);
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("beforeunload", onLeave);
+  window.addEventListener("pagehide", onLeave);
+
+  // Garante seed inicial no localStorage
+  if (!localStorage.getItem(storageKey)) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(readData()));
+    } catch (_) {}
   }
 
-  if (channel) {
-    channel.addEventListener("message", handleChannelMessage);
-  }
-  window.addEventListener("storage", handleStorageEvent);
-  window.addEventListener("beforeunload", handleUnload);
-  window.addEventListener("pagehide", handleUnload);
+  const initialPres = touchPresence(false);
+  channel?.postMessage({ type: "presence", from: clientId });
+  emitConnection(initialPres);
+  emitAll();
 
-  // Inicialização imediata
-  const initialPresence = touchPresence(false);
-  channel?.postMessage({ type: "presence", senderClient: clientId });
-  evaluatePresence(initialPresence);
-  emitAllState();
-
-  const heartbeatTimer = window.setInterval(() => {
+  const heartbeat = window.setInterval(() => {
     if (destroyed) return;
-    const updated = touchPresence(false);
-    channel?.postMessage({ type: "presence", senderClient: clientId });
-    evaluatePresence(updated);
+    const next = touchPresence(false);
+    channel?.postMessage({ type: "presence", from: clientId });
+    emitConnection(next);
   }, DEMO_HEARTBEAT_MS);
 
   return {
     mode: "demo",
     room,
     role,
+    camId,
+    stationName,
 
-    async setActiveCam(targetCam) {
-      if (role !== "transmissao") return;
-      const cam = targetCam === "corte" ? "corte" : "principal";
+    async setActiveCam(targetCamId, { isManualOverride = true } = {}) {
+      if (role !== "station") return;
+      const id = sanitizeCamId(targetCamId);
+      const data = readData();
+      if (!id || !data.cameras[id]) return;
+
+      const prevSyncMode = data.state.syncMode;
+      const nextSyncMode = isManualOverride ? "manual" : prevSyncMode;
       const now = Date.now();
-      const data = readRoomData();
 
       data.state = {
-        activeCam: cam,
+        activeCamId: id,
+        syncMode: nextSyncMode,
         updatedAt: now,
-        updatedBy: "transmissao"
+        updatedBy: stationName
       };
 
-      if (cam === "corte" && data.cutRequest.status === "pending") {
-        data.cutRequest = {
-          status: "accepted",
-          requestedAt: data.cutRequest.requestedAt || now,
-          updatedAt: now,
-          actor: "transmissao"
-        };
+      for (const [cid, cam] of Object.entries(data.cameras)) {
+        const isLive = cid === id;
+        cam.status = isLive ? "live" : "standby";
+        if (isLive && cam.requestingCut) {
+          cam.requestingCut = false;
+          cam.requestAt = 0;
+          data.cutFeedback[cid] = { type: "accepted", updatedAt: now };
+        }
       }
 
-      writeRoomData(data, "state");
+      writeData(data, "state");
+      return { switchedToManual: isManualOverride && prevSyncMode === "obs" };
     },
 
-    async requestCut() {
-      if (role !== "corte") return;
-      const now = Date.now();
-      const data = readRoomData();
-      data.cutRequest = {
-        status: "pending",
-        requestedAt: now,
-        updatedAt: now,
-        actor: "corte"
-      };
-      writeRoomData(data, "cut");
+    async setSyncMode(mode) {
+      if (role !== "station") return;
+      const data = readData();
+      data.state.syncMode = mode === "obs" ? "obs" : "manual";
+      data.state.updatedAt = Date.now();
+      data.state.updatedBy = stationName;
+      writeData(data, "syncMode");
     },
 
-    async cancelCutRequest() {
-      if (role !== "corte") return;
-      const now = Date.now();
-      const data = readRoomData();
-      data.cutRequest = {
-        status: "cancelled",
-        requestedAt: data.cutRequest.requestedAt || 0,
-        updatedAt: now,
-        actor: "corte"
+    async addCamera({ name, obsSceneName = "" }) {
+      if (role !== "station") return null;
+      const cleanName = sanitizeName(name, "", MAX_CAM_NAME_LENGTH);
+      if (!cleanName) return null;
+
+      const data = readData();
+      const newId = generateNextCamId(data.cameras);
+      const list = normalizeCameraList(data.cameras);
+      const nextOrder = list.length > 0 ? list[list.length - 1].order + 1 : 0;
+
+      const camObj = {
+        id: newId,
+        name: cleanName,
+        order: Math.min(nextOrder, 999),
+        obsSceneName: String(obsSceneName || "").trim().slice(0, MAX_OBS_SCENE_LENGTH),
+        status: "standby",
+        requestingCut: false,
+        requestAt: 0
       };
-      writeRoomData(data, "cut");
+      data.cameras[newId] = camObj;
+      writeData(data, "cameras");
+      return camObj;
     },
 
-    async dismissCutRequest() {
-      if (role !== "transmissao") return;
-      const now = Date.now();
-      const data = readRoomData();
-      data.cutRequest = {
-        status: "dismissed",
-        requestedAt: data.cutRequest.requestedAt || 0,
-        updatedAt: now,
-        actor: "transmissao"
-      };
-      writeRoomData(data, "cut");
+    async updateCamera(targetCamId, { name, obsSceneName }) {
+      if (role !== "station") return;
+      const id = sanitizeCamId(targetCamId);
+      const data = readData();
+      const existing = data.cameras[id];
+      if (!id || !existing) return;
+
+      if (name !== undefined) existing.name = sanitizeName(name, existing.name, MAX_CAM_NAME_LENGTH);
+      if (obsSceneName !== undefined) {
+        existing.obsSceneName = String(obsSceneName || "").trim().slice(0, MAX_OBS_SCENE_LENGTH);
+      }
+      writeData(data, "cameras");
+    },
+
+    async removeCamera(targetCamId) {
+      if (role !== "station") return { removed: false, reason: "forbidden" };
+      const id = sanitizeCamId(targetCamId);
+      const data = readData();
+      if (!id || !data.cameras[id]) return { removed: false, reason: "not_found" };
+      if (Object.keys(data.cameras).length <= 1) return { removed: false, reason: "last_camera" };
+
+      delete data.cameras[id];
+      if (data.state.activeCamId === id) {
+        const fallback = normalizeCameraList(data.cameras)[0];
+        if (fallback) {
+          data.state.activeCamId = fallback.id;
+          data.state.updatedAt = Date.now();
+          data.state.updatedBy = stationName;
+          data.cameras[fallback.id].status = "live";
+        }
+      }
+      writeData(data, "cameras");
+      return { removed: true };
+    },
+
+    async requestCut(targetCamId = camId) {
+      const id = sanitizeCamId(targetCamId);
+      const data = readData();
+      if (role !== "cam" || !id || !data.cameras[id]) return;
+      if (data.state.activeCamId === id) return;
+      data.cameras[id].requestingCut = true;
+      data.cameras[id].requestAt = Date.now();
+      writeData(data, "cut");
+    },
+
+    async cancelCutRequest(targetCamId = camId) {
+      const id = sanitizeCamId(targetCamId);
+      const data = readData();
+      if (role !== "cam" || !id || !data.cameras[id]) return;
+      data.cameras[id].requestingCut = false;
+      data.cameras[id].requestAt = 0;
+      data.cutFeedback[id] = { type: "cancelled", updatedAt: Date.now() };
+      writeData(data, "cut");
+    },
+
+    async dismissCutRequest(targetCamId) {
+      const id = sanitizeCamId(targetCamId);
+      const data = readData();
+      if (role !== "station" || !id || !data.cameras[id]) return;
+      data.cameras[id].requestingCut = false;
+      data.cameras[id].requestAt = 0;
+      data.cutFeedback[id] = { type: "dismissed", updatedAt: Date.now() };
+      writeData(data, "cut");
     },
 
     async sendMessage(rawText) {
       const text = String(rawText || "").trim().slice(0, MAX_MESSAGE_LENGTH);
       if (!text) return;
-
-      const now = Date.now();
-      const data = readRoomData();
+      const data = readData();
       data.messages.push({
         id: generateId("msg"),
-        sender: role,
+        senderId: role === "station" ? clientId : camId,
+        senderRole: role,
+        senderName: getMySenderName(),
         text,
-        createdAt: now
+        createdAt: Date.now()
       });
       if (data.messages.length > MAX_STORED_MESSAGES) {
         data.messages = data.messages.slice(-MAX_STORED_MESSAGES);
       }
-      writeRoomData(data, "chat");
+      writeData(data, "chat");
     },
 
     async clearMessages() {
-      if (role !== "transmissao") return;
-      const data = readRoomData();
+      if (role !== "station") return;
+      const data = readData();
       data.messages = [];
-      writeRoomData(data, "chat_clear");
+      writeData(data, "chat_clear");
     },
 
     async destroy() {
       if (destroyed) return;
       destroyed = true;
-      window.clearInterval(heartbeatTimer);
-      window.removeEventListener("storage", handleStorageEvent);
-      window.removeEventListener("beforeunload", handleUnload);
-      window.removeEventListener("pagehide", handleUnload);
+      window.clearInterval(heartbeat);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("beforeunload", onLeave);
+      window.removeEventListener("pagehide", onLeave);
       touchPresence(true);
-      if (channel) {
-        channel.postMessage({ type: "presence", senderClient: clientId });
-        channel.removeEventListener("message", handleChannelMessage);
-        channel.close();
-      }
+      channel?.postMessage({ type: "presence", from: clientId });
+      channel?.removeEventListener("message", onMsg);
+      channel?.close();
     }
   };
 }

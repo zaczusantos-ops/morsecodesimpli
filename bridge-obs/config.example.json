@@ -1,0 +1,14 @@
+{
+  "obs": {
+    "url": "ws://127.0.0.1:4455",
+    "password": ""
+  },
+  "firebase": {
+    "databaseURL": "https://tally-igreja-default-rtdb.firebaseio.com",
+    "room": "culto-principal",
+    "authToken": ""
+  },
+  "fallbackCamId": "",
+  "updatedBy": "OBS Bridge",
+  "reconnectDelayMs": 4000
+}

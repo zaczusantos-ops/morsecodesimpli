@@ -7,37 +7,95 @@
         ".read": "$sala.matches(/^[a-z0-9_-]{2,48}$/)",
         "state": {
           ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && newData.exists()",
-          ".validate": "newData.hasChildren(['activeCam', 'updatedAt', 'updatedBy'])",
-          "activeCam": {
-            ".validate": "newData.isString() && (newData.val() === 'principal' || newData.val() === 'corte')"
+          ".validate": "newData.hasChildren(['activeCamId', 'syncMode', 'updatedAt', 'updatedBy'])",
+          "activeCamId": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_-]{2,32}$/)"
+          },
+          "syncMode": {
+            ".validate": "newData.isString() && (newData.val() === 'manual' || newData.val() === 'obs')"
           },
           "updatedAt": {
             ".validate": "newData.isNumber() && newData.val() > 0"
           },
           "updatedBy": {
-            ".validate": "newData.isString() && (newData.val() === 'transmissao' || newData.val() === 'corte')"
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
           },
           "$other": {
             ".validate": false
           }
         },
-        "cutRequest": {
-          ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && newData.exists()",
-          ".validate": "newData.hasChildren(['status', 'requestedAt', 'updatedAt', 'actor'])",
-          "status": {
-            ".validate": "newData.isString() && (newData.val() === 'idle' || newData.val() === 'pending' || newData.val() === 'accepted' || newData.val() === 'dismissed' || newData.val() === 'cancelled')"
-          },
-          "requestedAt": {
-            ".validate": "newData.isNumber() && newData.val() >= 0"
-          },
-          "updatedAt": {
-            ".validate": "newData.isNumber() && newData.val() > 0"
-          },
-          "actor": {
-            ".validate": "newData.isString() && (newData.val() === 'transmissao' || newData.val() === 'corte')"
-          },
-          "$other": {
-            ".validate": false
+        "cameras": {
+          "$camId": {
+            ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && $camId.matches(/^[a-z0-9_-]{2,32}$/)",
+            ".validate": "newData.hasChildren(['id', 'name', 'order', 'status', 'requestingCut', 'requestAt'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val() === $camId"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
+            },
+            "order": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999"
+            },
+            "obsSceneName": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "status": {
+              ".validate": "newData.isString() && (newData.val() === 'live' || newData.val() === 'standby')"
+            },
+            "requestingCut": {
+              ".validate": "newData.isBoolean()"
+            },
+            "requestAt": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "stations": {
+          "$stationId": {
+            ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && $stationId.matches(/^[a-zA-Z0-9_-]{6,40}$/)",
+            ".validate": "newData.hasChildren(['id', 'name', 'online', 'updatedAt'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val() === $stationId"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "kind": {
+              ".validate": "newData.isString() && (newData.val() === 'station' || newData.val() === 'obs-dock')"
+            },
+            "online": {
+              ".validate": "newData.isBoolean() && newData.val() === true"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "presence": {
+          "$camId": {
+            "$clientId": {
+              ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && $camId.matches(/^[a-z0-9_-]{2,32}$/) && $clientId.matches(/^[a-zA-Z0-9_-]{6,40}$/)",
+              ".validate": "newData.hasChildren(['online', 'updatedAt'])",
+              "online": {
+                ".validate": "newData.isBoolean() && newData.val() === true"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length <= 48"
+              },
+              "updatedAt": {
+                ".validate": "newData.isNumber() && newData.val() > 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
           }
         },
         "messages": {
@@ -45,12 +103,18 @@
           ".indexOn": ["createdAt"],
           "$msgId": {
             ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && $msgId.matches(/^[a-zA-Z0-9_-]{4,64}$/) && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists()))",
-            ".validate": "newData.hasChildren(['id', 'sender', 'text', 'createdAt'])",
+            ".validate": "newData.hasChildren(['id', 'senderId', 'senderRole', 'senderName', 'text', 'createdAt'])",
             "id": {
               ".validate": "newData.isString() && newData.val() === $msgId"
             },
-            "sender": {
-              ".validate": "newData.isString() && (newData.val() === 'transmissao' || newData.val() === 'corte')"
+            "senderId": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+            },
+            "senderRole": {
+              ".validate": "newData.isString() && (newData.val() === 'station' || newData.val() === 'cam')"
+            },
+            "senderName": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
             },
             "text": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 240"
@@ -63,21 +127,18 @@
             }
           }
         },
-        "presence": {
-          "$role": {
-            ".validate": "$role === 'transmissao' || $role === 'corte'",
-            "$clientId": {
-              ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && ($role === 'transmissao' || $role === 'corte') && $clientId.matches(/^[a-zA-Z0-9_-]{6,40}$/)",
-              ".validate": "newData.hasChildren(['online', 'updatedAt'])",
-              "online": {
-                ".validate": "newData.isBoolean() && newData.val() === true"
-              },
-              "updatedAt": {
-                ".validate": "newData.isNumber() && newData.val() > 0"
-              },
-              "$other": {
-                ".validate": false
-              }
+        "cutFeedback": {
+          "$camId": {
+            ".write": "$sala.matches(/^[a-z0-9_-]{2,48}$/) && $camId.matches(/^[a-z0-9_-]{2,32}$/) && newData.exists()",
+            ".validate": "newData.hasChildren(['type', 'updatedAt'])",
+            "type": {
+              ".validate": "newData.isString() && (newData.val() === 'dismissed' || newData.val() === 'accepted' || newData.val() === 'cancelled')"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
             }
           }
         },

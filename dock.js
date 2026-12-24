@@ -1,0 +1,318 @@
+/**
+ * dock.js — Painel embutível ultra-compacto para OBS Studio (Custom Browser Dock).
+ * Uso direto via URL: ./dock.html?sala=culto-principal&station=OBS%20Dock
+ */
+
+import {
+  createRoomSession,
+  sanitizeName,
+  sanitizeRoomId
+} from "./sync-adapter.js";
+
+const QUICK_REPLIES = ["Segura 1 min", "Abre plano", "Fecha", "Cortando"];
+
+const dom = {
+  connDot: document.getElementById("dock-conn-dot"),
+  roomLabel: document.getElementById("dock-room-label"),
+  connText: document.getElementById("dock-conn-text"),
+  syncToggle: document.getElementById("dock-sync-toggle"),
+  requestsBar: document.getElementById("dock-requests-bar"),
+  camsGrid: document.getElementById("dock-cams-grid"),
+  feedback: document.getElementById("dock-feedback"),
+  chat: document.getElementById("dock-chat"),
+  chatToggle: document.getElementById("dock-chat-toggle"),
+  unreadBadge: document.getElementById("dock-unread-badge"),
+  chatPreview: document.getElementById("dock-chat-preview"),
+  chatChevron: document.getElementById("dock-chat-chevron"),
+  chatBody: document.getElementById("dock-chat-body"),
+  quickReplies: document.getElementById("dock-quick-replies"),
+  messages: document.getElementById("dock-messages"),
+  chatForm: document.getElementById("dock-chat-form"),
+  chatInput: document.getElementById("dock-chat-input")
+};
+
+function getClientId() {
+  const key = "tally_dock_client_id";
+  try {
+    const cur = sessionStorage.getItem(key);
+    if (cur && /^[a-zA-Z0-9_-]{6,40}$/.test(cur)) return cur;
+    const next = `dk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+    sessionStorage.setItem(key, next);
+    return next;
+  } catch (_) {
+    return `dk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+  }
+}
+
+const dockState = {
+  clientId: getClientId(),
+  room: "culto-principal",
+  stationName: "OBS Dock",
+  session: null,
+  activeCamId: "cam-1",
+  syncMode: "manual",
+  cameras: [],
+  onlineCamMap: {},
+  messages: [],
+  isChatOpen: true,
+  unreadCount: 0,
+  initialMessagesLoaded: false,
+  seenMsgIds: new Set(),
+  feedbackTimer: null
+};
+
+function clearEl(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+function fmtTime(ts) {
+  return new Date(Number(ts) || Date.now()).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function showFeedback(text) {
+  if (dockState.feedbackTimer) window.clearTimeout(dockState.feedbackTimer);
+  dom.feedback.textContent = text;
+  dom.feedback.hidden = false;
+  dockState.feedbackTimer = window.setTimeout(() => { dom.feedback.hidden = true; }, 3000);
+}
+
+function renderSyncButton() {
+  const isObs = dockState.syncMode === "obs";
+  dom.syncToggle.classList.toggle("is-obs-auto", isObs);
+  dom.syncToggle.textContent = isObs ? "OBS Auto" : "Manual";
+}
+
+function renderRequests() {
+  const pending = dockState.cameras
+    .filter((c) => c.requestingCut && c.id !== dockState.activeCamId)
+    .sort((a, b) => a.requestAt - b.requestAt);
+
+  dom.requestsBar.hidden = pending.length === 0;
+  if (pending.length === 0) return;
+
+  clearEl(dom.requestsBar);
+  for (const cam of pending) {
+    const row = document.createElement("div");
+    row.className = "dock-req-row";
+
+    const label = document.createElement("span");
+    label.className = "dock-req-label";
+    label.textContent = `${cam.name} pedindo ar`;
+
+    const cutBtn = document.createElement("button");
+    cutBtn.type = "button";
+    cutBtn.className = "dock-req-cut";
+    cutBtn.textContent = "Cortar";
+    cutBtn.addEventListener("click", () => handleCut(cam.id));
+
+    const ignBtn = document.createElement("button");
+    ignBtn.type = "button";
+    ignBtn.className = "dock-req-ign";
+    ignBtn.textContent = "✕";
+    ignBtn.title = "Ignorar pedido";
+    ignBtn.addEventListener("click", () => dockState.session?.dismissCutRequest(cam.id));
+
+    row.appendChild(label);
+    row.appendChild(cutBtn);
+    row.appendChild(ignBtn);
+    dom.requestsBar.appendChild(row);
+  }
+}
+
+function renderCams() {
+  clearEl(dom.camsGrid);
+  const frag = document.createDocumentFragment();
+  for (const cam of dockState.cameras) {
+    const isLive = cam.id === dockState.activeCamId;
+    const isReq = cam.requestingCut && !isLive;
+    const isOnline = (dockState.onlineCamMap[cam.id] || 0) > 0;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "dock-cam-btn" + (isLive ? " is-live" : isReq ? " is-req" : "");
+
+    const top = document.createElement("div");
+    top.className = "dock-cam-top";
+    const name = document.createElement("span");
+    name.className = "dock-cam-name";
+    name.textContent = cam.name;
+    const dot = document.createElement("span");
+    dot.className = "dock-cam-dot" + (isOnline ? " is-online" : "");
+    dot.title = isOnline ? "Operador online" : "Sem operador online";
+    top.appendChild(name);
+    top.appendChild(dot);
+
+    const bot = document.createElement("div");
+    bot.className = "dock-cam-bottom";
+    const st = document.createElement("span");
+    st.className = "dock-cam-state";
+    st.textContent = isLive ? "NO AR" : isReq ? "PEDINDO" : "ESPERA";
+    bot.appendChild(st);
+    if (cam.obsSceneName) {
+      const obs = document.createElement("span");
+      obs.className = "dock-cam-obs";
+      obs.textContent = cam.obsSceneName;
+      obs.title = `Cena OBS: ${cam.obsSceneName}`;
+      bot.appendChild(obs);
+    }
+
+    btn.appendChild(top);
+    btn.appendChild(bot);
+    btn.addEventListener("click", () => handleCut(cam.id));
+    frag.appendChild(btn);
+  }
+  dom.camsGrid.appendChild(frag);
+}
+
+function renderChat() {
+  const last = dockState.messages[dockState.messages.length - 1];
+  dom.chatPreview.textContent = last ? `${last.senderName}: ${last.text}` : "Sem mensagens";
+
+  const showAlert = !dockState.isChatOpen && dockState.unreadCount > 0;
+  dom.chat.classList.toggle("is-alert", showAlert);
+  dom.unreadBadge.hidden = !showAlert;
+  dom.unreadBadge.textContent = dockState.unreadCount > 99 ? "99+" : String(dockState.unreadCount);
+
+  dom.chatBody.hidden = !dockState.isChatOpen;
+  dom.chatToggle.setAttribute("aria-expanded", String(dockState.isChatOpen));
+  dom.chatChevron.textContent = dockState.isChatOpen ? "−" : "+";
+
+  clearEl(dom.messages);
+  if (dockState.messages.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "dock-empty";
+    empty.textContent = "Nenhuma mensagem.";
+    dom.messages.appendChild(empty);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const m of dockState.messages) {
+    const item = document.createElement("div");
+    item.className = "dock-msg" + (m.senderId === dockState.clientId ? " is-mine" : "");
+
+    const head = document.createElement("div");
+    head.className = "dock-msg-head";
+    const s = document.createElement("span");
+    s.textContent = m.senderName;
+    const t = document.createElement("span");
+    t.className = "dock-msg-time";
+    t.textContent = fmtTime(m.createdAt);
+    head.appendChild(s);
+    head.appendChild(t);
+
+    const body = document.createElement("div");
+    body.textContent = m.text;
+
+    item.appendChild(head);
+    item.appendChild(body);
+    frag.appendChild(item);
+  }
+  dom.messages.appendChild(frag);
+  dom.messages.scrollTop = dom.messages.scrollHeight;
+}
+
+async function handleCut(camId) {
+  if (!dockState.session) return;
+  const res = await dockState.session.setActiveCam(camId, { isManualOverride: true });
+  if (res?.switchedToManual) {
+    showFeedback("Modo Manual ativado (OBS pausado)");
+  }
+}
+
+async function init() {
+  const params = new URLSearchParams(window.location.search);
+  const savedRoom = localStorage.getItem("tally_last_room") || "culto-principal";
+  dockState.room = sanitizeRoomId(params.get("sala") || savedRoom);
+  dockState.stationName = sanitizeName(params.get("station"), "OBS Dock", 40);
+
+  dom.roomLabel.textContent = dockState.room;
+  dom.roomLabel.title = `${dockState.stationName} • ${dockState.room}`;
+
+  for (const label of QUICK_REPLIES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "dock-quick-btn";
+    btn.textContent = label;
+    btn.addEventListener("click", () => dockState.session?.sendMessage(label));
+    dom.quickReplies.appendChild(btn);
+  }
+
+  dom.syncToggle.addEventListener("click", async () => {
+    if (!dockState.session) return;
+    const next = dockState.syncMode === "obs" ? "manual" : "obs";
+    await dockState.session.setSyncMode(next);
+    showFeedback(next === "obs" ? "OBS Auto ativado" : "Manual ativado");
+  });
+
+  dom.chatToggle.addEventListener("click", () => {
+    dockState.isChatOpen = !dockState.isChatOpen;
+    if (dockState.isChatOpen) dockState.unreadCount = 0;
+    renderChat();
+  });
+
+  dom.chatForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = dom.chatInput.value.trim();
+    if (!val || !dockState.session) return;
+    dom.chatInput.value = "";
+    await dockState.session.sendMessage(val);
+  });
+
+  dockState.session = await createRoomSession({
+    room: dockState.room,
+    role: "station",
+    displayName: dockState.stationName,
+    stationKind: "obs-dock",
+    clientId: dockState.clientId,
+    callbacks: {
+      onConnectionChange({ selfOnline, mode, onlineCamMap }) {
+        dockState.onlineCamMap = onlineCamMap || {};
+        dom.connDot.className = "conn-dot " + (selfOnline ? "is-online" : "is-reconnecting");
+        if (!selfOnline) dom.connText.textContent = "Reconectando...";
+        else dom.connText.textContent = mode === "demo" ? "Demo" : dockState.syncMode === "obs" ? "OBS Sync" : "Online";
+        renderCams();
+      },
+      onStateChange(st) {
+        dockState.activeCamId = st.activeCamId;
+        dockState.syncMode = st.syncMode;
+        renderSyncButton();
+        if (dom.connDot.classList.contains("is-online") && dom.connText.textContent !== "Demo") {
+          dom.connText.textContent = st.syncMode === "obs" ? "OBS Sync" : "Online";
+        }
+        renderCams();
+        renderRequests();
+      },
+      onCamerasChange(list) {
+        dockState.cameras = list;
+        renderCams();
+        renderRequests();
+      },
+      onMessagesChange(list) {
+        if (!dockState.initialMessagesLoaded) {
+          list.forEach((m) => dockState.seenMsgIds.add(m.id));
+          dockState.initialMessagesLoaded = true;
+        } else if (list.length === 0) {
+          dockState.seenMsgIds.clear();
+          dockState.unreadCount = 0;
+        } else {
+          for (const m of list) {
+            if (!dockState.seenMsgIds.has(m.id)) {
+              dockState.seenMsgIds.add(m.id);
+              if (m.senderId !== dockState.clientId && !dockState.isChatOpen) {
+                dockState.unreadCount += 1;
+              }
+            }
+          }
+        }
+        dockState.messages = list;
+        renderChat();
+      }
+    }
+  });
+}
+
+init();

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141519">
+  <meta name="color-scheme" content="dark">
+  <title>OBS Dock — Tally Live</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="stylesheet" href="./dock.css">
+</head>
+<body>
+  <header class="dock-header">
+    <div class="dock-title-group">
+      <span id="dock-conn-dot" class="conn-dot is-online" title="Status de conexão"></span>
+      <strong id="dock-room-label" class="dock-room">culto-principal</strong>
+      <span id="dock-conn-text" class="dock-conn-text">Online</span>
+    </div>
+
+    <button
+      id="dock-sync-toggle"
+      type="button"
+      class="dock-sync-btn"
+      title="Alternar sincronia automática com OBS vs Manual"
+    >
+      Manual
+    </button>
+  </header>
+
+  <div id="dock-requests-bar" class="dock-requests-bar" role="alert" aria-live="assertive" hidden></div>
+
+  <main id="dock-cams-grid" class="dock-cams-grid" aria-label="Câmeras da sala"></main>
+
+  <div id="dock-feedback" class="dock-feedback" role="status" aria-live="polite" hidden></div>
+
+  <section id="dock-chat" class="dock-chat" aria-label="Mini chat intercom">
+    <button
+      id="dock-chat-toggle"
+      type="button"
+      class="dock-chat-bar"
+      aria-expanded="true"
+      aria-controls="dock-chat-body"
+    >
+      <span class="dock-chat-title">
+        Chat
+        <span id="dock-unread-badge" class="dock-unread-badge" hidden>0</span>
+      </span>
+      <span id="dock-chat-preview" class="dock-chat-preview">Sem mensagens</span>
+      <span id="dock-chat-chevron" class="dock-chat-chevron">−</span>
+    </button>
+
+    <div id="dock-chat-body" class="dock-chat-body">
+      <div id="dock-quick-replies" class="dock-quick-replies"></div>
+
+      <div id="dock-messages" class="dock-messages" role="log" aria-live="polite">
+        <p class="dock-empty">Nenhuma mensagem.</p>
+      </div>
+
+      <form id="dock-chat-form" class="dock-chat-form" autocomplete="off">
+        <input
+          id="dock-chat-input"
+          type="text"
+          class="dock-chat-input"
+          maxlength="240"
+          placeholder="Mensagem rápida..."
+          aria-label="Mensagem"
+        >
+        <button type="submit" class="dock-send-btn">OK</button>
+      </form>
+    </div>
+  </section>
+
+  <script type="module" src="./dock.js"></script>
+</body>
+</html>
