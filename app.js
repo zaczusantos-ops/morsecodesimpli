@@ -11,7 +11,7 @@ import {
   sanitizeRoomId,
   shouldUseDemoMode,
   subscribeRoomCamerasPreview
-} from "./sync-adapter.js";
+} from "./sync-adapter.js?v=4";
 
 const STORAGE_KEYS = {
   ROOM: "tally_last_room",
@@ -734,11 +734,16 @@ function renderManageCamsList() {
     saveBtn.className = "btn-secondary-inline";
     saveBtn.textContent = "Salvar";
     saveBtn.addEventListener("click", async () => {
-      await state.session?.updateCamera(cam.id, {
-        name: nameInput.value,
-        obsSceneName: obsInput.value
-      });
-      showFeedback(`"${sanitizeName(nameInput.value, cam.name)}" salva!`, "neutral", 2600);
+      try {
+        await state.session?.updateCamera(cam.id, {
+          name: nameInput.value,
+          obsSceneName: obsInput.value
+        });
+        showFeedback(`"${sanitizeName(nameInput.value, cam.name)}" salva!`, "neutral", 2600);
+      } catch (err) {
+        console.error("[Tally] Erro ao salvar câmera:", err);
+        showFeedback("Erro ao salvar câmera no Firebase.", "wait", 4000);
+      }
     });
     actions.appendChild(saveBtn);
 
@@ -772,7 +777,12 @@ function renderManageCamsList() {
         return;
       }
       state.deleteConfirmCamId = null;
-      await state.session?.removeCamera(cam.id);
+      try {
+        await state.session?.removeCamera(cam.id);
+      } catch (err) {
+        console.error("[Tally] Erro ao remover câmera:", err);
+        showFeedback("Erro ao remover câmera no Firebase.", "wait", 4000);
+      }
     });
     actions.appendChild(delBtn);
 
@@ -790,16 +800,26 @@ function renderManageCamsList() {
 async function handleStationCut(targetCamId) {
   if (state.role !== "station" || !state.session) return;
   stopAlertsTest();
-  const res = await state.session.setActiveCam(targetCamId, { isManualOverride: true });
-  if (res?.switchedToManual) {
-    showFeedback("Override manual ativado (OBS Auto pausado)", "wait", 3500);
+  try {
+    const res = await state.session.setActiveCam(targetCamId, { isManualOverride: true });
+    if (res?.switchedToManual) {
+      showFeedback("Override manual ativado (OBS Auto pausado)", "wait", 3500);
+    }
+  } catch (err) {
+    console.error("[Tally] Erro ao cortar câmera:", err);
+    showFeedback("Erro ao cortar câmera no banco. Verifique conexão e regras.", "wait", 4500);
   }
 }
 
 async function handleSendChat(rawText) {
   const clean = String(rawText || "").trim().slice(0, 240);
   if (!clean || !state.session) return;
-  await state.session.sendMessage(clean);
+  try {
+    await state.session.sendMessage(clean);
+  } catch (err) {
+    console.error("[Tally] Erro ao enviar mensagem:", err);
+    showFeedback("Erro ao enviar mensagem no chat.", "wait", 4000);
+  }
 }
 
 function resetClearChat() {
@@ -819,7 +839,12 @@ async function handleClearChat() {
     return;
   }
   resetClearChat();
-  await state.session.clearMessages();
+  try {
+    await state.session.clearMessages();
+  } catch (err) {
+    console.error("[Tally] Erro ao limpar chat:", err);
+    showFeedback("Erro ao limpar o chat.", "wait", 4000);
+  }
 }
 
 function stopAlertsTest() {
@@ -1126,8 +1151,13 @@ function bindEvents() {
   dom.btnSyncMode.addEventListener("click", async () => {
     if (!state.session || state.role !== "station") return;
     const next = state.syncMode === "obs" ? "manual" : "obs";
-    await state.session.setSyncMode(next);
-    showFeedback(next === "obs" ? "Sincronia automática com OBS ativada" : "Modo manual ativado (OBS pausado)", "neutral", 2800);
+    try {
+      await state.session.setSyncMode(next);
+      showFeedback(next === "obs" ? "Sincronia automática com OBS ativada" : "Modo manual ativado (OBS pausado)", "neutral", 2800);
+    } catch (err) {
+      console.error("[Tally] Erro ao trocar modo OBS/Manual:", err);
+      showFeedback("Erro ao trocar modo. Verifique conexão e regras do Firebase.", "wait", 4500);
+    }
   });
 
   dom.btnManageCams.addEventListener("click", () => setManageOpen(true));
@@ -1137,10 +1167,15 @@ function bindEvents() {
     e.preventDefault();
     const name = dom.newCamName.value.trim();
     if (!name || !state.session) return;
-    await state.session.addCamera({ name, obsSceneName: dom.newCamObs.value.trim() });
-    dom.newCamName.value = "";
-    dom.newCamObs.value = "";
-    showFeedback(`Câmera "${name}" adicionada!`, "neutral", 2600);
+    try {
+      await state.session.addCamera({ name, obsSceneName: dom.newCamObs.value.trim() });
+      dom.newCamName.value = "";
+      dom.newCamObs.value = "";
+      showFeedback(`Câmera "${name}" adicionada!`, "neutral", 2600);
+    } catch (err) {
+      console.error("[Tally] Erro ao adicionar câmera:", err);
+      showFeedback("Erro ao adicionar câmera no Firebase.", "wait", 4500);
+    }
   });
 
   dom.btnCopyRoomLink.addEventListener("click", () => copyOrShare(buildAppUrl({ sala: state.room }), `Sala ${state.room}`));
@@ -1156,11 +1191,16 @@ function bindEvents() {
   dom.btnTestAlerts.addEventListener("click", toggleAlertsTest);
   dom.btnSwitchRole.addEventListener("click", returnToSetup);
 
-  dom.btnRequestCam.addEventListener("click", () => {
+  dom.btnRequestCam.addEventListener("click", async () => {
     if (state.role !== "cam" || !state.session || state.activeCamId === state.camId) return;
     const mine = getCameraById(state.camId);
-    if (mine?.requestingCut) state.session.cancelCutRequest(state.camId);
-    else state.session.requestCut(state.camId);
+    try {
+      if (mine?.requestingCut) await state.session.cancelCutRequest(state.camId);
+      else await state.session.requestCut(state.camId);
+    } catch (err) {
+      console.error("[Tally] Erro ao pedir/cancelar câmera:", err);
+      showFeedback("Erro ao enviar pedido de corte.", "wait", 4000);
+    }
   });
 
   dom.btnChatToggle.addEventListener("click", () => {

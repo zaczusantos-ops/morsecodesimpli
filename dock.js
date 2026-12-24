@@ -7,7 +7,7 @@ import {
   createRoomSession,
   sanitizeName,
   sanitizeRoomId
-} from "./sync-adapter.js";
+} from "./sync-adapter.js?v=4";
 
 const QUICK_REPLIES = ["Segura 1 min", "Abre plano", "Fecha", "Cortando"];
 
@@ -217,9 +217,14 @@ function renderChat() {
 
 async function handleCut(camId) {
   if (!dockState.session) return;
-  const res = await dockState.session.setActiveCam(camId, { isManualOverride: true });
-  if (res?.switchedToManual) {
-    showFeedback("Modo Manual ativado (OBS pausado)");
+  try {
+    const res = await dockState.session.setActiveCam(camId, { isManualOverride: true });
+    if (res?.switchedToManual) {
+      showFeedback("Modo Manual ativado (OBS pausado)");
+    }
+  } catch (err) {
+    console.error("[OBS Dock] Erro ao cortar câmera:", err);
+    showFeedback("Erro ao cortar câmera no banco");
   }
 }
 
@@ -237,15 +242,22 @@ async function init() {
     btn.type = "button";
     btn.className = "dock-quick-btn";
     btn.textContent = label;
-    btn.addEventListener("click", () => dockState.session?.sendMessage(label));
+    btn.addEventListener("click", async () => {
+      try { await dockState.session?.sendMessage(label); } catch (_) { showFeedback("Erro ao enviar"); }
+    });
     dom.quickReplies.appendChild(btn);
   }
 
   dom.syncToggle.addEventListener("click", async () => {
     if (!dockState.session) return;
     const next = dockState.syncMode === "obs" ? "manual" : "obs";
-    await dockState.session.setSyncMode(next);
-    showFeedback(next === "obs" ? "OBS Auto ativado" : "Manual ativado");
+    try {
+      await dockState.session.setSyncMode(next);
+      showFeedback(next === "obs" ? "OBS Auto ativado" : "Manual ativado");
+    } catch (err) {
+      console.error("[OBS Dock] Erro ao alternar modo:", err);
+      showFeedback("Erro ao alternar modo");
+    }
   });
 
   dom.chatToggle.addEventListener("click", () => {
@@ -259,7 +271,7 @@ async function init() {
     const val = dom.chatInput.value.trim();
     if (!val || !dockState.session) return;
     dom.chatInput.value = "";
-    await dockState.session.sendMessage(val);
+    try { await dockState.session.sendMessage(val); } catch (_) { showFeedback("Erro ao enviar"); }
   });
 
   dockState.session = await createRoomSession({
@@ -310,6 +322,10 @@ async function init() {
         }
         dockState.messages = list;
         renderChat();
+      },
+      onError(err) {
+        console.error("[OBS Dock] Erro Firebase:", err);
+        showFeedback("Erro de conexão/regras no Firebase");
       }
     }
   });

@@ -151,12 +151,21 @@ function generateNextCamId(existingCameras) {
 
 function normalizeMessage(childKey, val) {
   if (!val || typeof val.text !== "string") return null;
-  const senderRole = val.senderRole === "cam" ? "cam" : "station";
+  const legacySender = val.sender === "corte" ? "corte" : val.sender === "transmissao" ? "transmissao" : null;
+  const senderRole = val.senderRole
+    ? (val.senderRole === "cam" ? "cam" : "station")
+    : (legacySender === "corte" ? "cam" : "station");
+  const fallbackName = senderRole === "cam"
+    ? (legacySender === "corte" ? "Câmera de Corte" : "Câmera")
+    : (legacySender === "transmissao" ? "Transmissão" : "Central");
+  const fallbackId = senderRole === "cam"
+    ? (legacySender === "corte" ? "cam-2" : "cam")
+    : (legacySender === "transmissao" ? "transmissao" : "station");
   return {
     id: String(val.id || childKey),
-    senderId: String(val.senderId || senderRole).slice(0, 64),
+    senderId: String(val.senderId || fallbackId).slice(0, 64),
     senderRole,
-    senderName: sanitizeName(val.senderName, senderRole === "cam" ? "Câmera" : "Central", MAX_CAM_NAME_LENGTH),
+    senderName: sanitizeName(val.senderName, fallbackName, MAX_CAM_NAME_LENGTH),
     text: val.text.slice(0, MAX_MESSAGE_LENGTH),
     createdAt: Number(val.createdAt) || Date.now()
   };
@@ -317,12 +326,46 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
   let selfOnline = false;
   let latestState = getDefaultState();
   let latestCameras = {};
+  let serverCamerasExist = false;
   let latestStations = {};
   let latestCamPresence = {};
   let latestMessages = [];
-  let seededDefaults = false;
+  let seedingCamerasPromise = null;
 
   const unsubs = [];
+
+  function buildFullCameraObject(id, source = {}, overrides = {}) {
+    return {
+      id,
+      name: sanitizeName(overrides.name ?? source.name, id, MAX_CAM_NAME_LENGTH),
+      order: Number.isFinite(Number(overrides.order ?? source.order)) ? Number(overrides.order ?? source.order) : 0,
+      obsSceneName: String(overrides.obsSceneName ?? source.obsSceneName ?? "").trim().slice(0, MAX_OBS_SCENE_LENGTH),
+      status: (overrides.status ?? source.status) === "live" ? "live" : "standby",
+      requestingCut: (overrides.requestingCut ?? source.requestingCut) === true,
+      requestAt: Number(overrides.requestAt ?? source.requestAt) || 0
+    };
+  }
+
+  async function seedDefaultCamerasIfNeeded() {
+    if (serverCamerasExist) return;
+    if (seedingCamerasPromise) return seedingCamerasPromise;
+    const defaults = getDefaultCameras();
+    const seedUpdates = {};
+    for (const [id, cam] of Object.entries(defaults)) {
+      seedUpdates[`rooms/${room}/cameras/${id}`] = cam;
+    }
+    seedingCamerasPromise = update(ref(db), seedUpdates)
+      .then(() => {
+        serverCamerasExist = true;
+      })
+      .catch((err) => {
+        callbacks?.onError?.(err);
+      })
+      .finally(() => {
+        seedingCamerasPromise = null;
+      });
+    return seedingCamerasPromise;
+  }
 
   function emitConnection() {
     if (destroyed) return;
@@ -403,48 +446,64 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
     emitConnection();
   }));
 
-  // 4. Estado da sala (activeCamId + syncMode)
+  // 4. Estado da sala (activeCamId + syncMode, com migração segura da v1)
   unsubs.push(onValue(stateRef, (snap) => {
     if (destroyed) return;
     if (!snap.exists()) {
       latestState = getDefaultState();
       callbacks?.onStateChange?.(latestState);
-      if (role === "station" && !seededDefaults) {
+      if (role === "station") {
         set(stateRef, {
           activeCamId: "cam-1",
           syncMode: "manual",
           updatedAt: serverTimestamp(),
           updatedBy: stationName
-        }).catch(() => {});
+        }).catch((err) => callbacks?.onError?.(err));
       }
       return;
     }
-    const val = snap.val();
+    const val = snap.val() || {};
+    const legacyCamId = val.activeCam === "corte" ? "cam-2" : val.activeCam === "principal" ? "cam-1" : "";
+    const resolvedActiveCamId = sanitizeCamId(val.activeCamId || legacyCamId) || "cam-1";
     latestState = {
-      activeCamId: sanitizeCamId(val.activeCamId) || "cam-1",
+      activeCamId: resolvedActiveCamId,
       syncMode: val.syncMode === "obs" ? "obs" : "manual",
       updatedAt: Number(val.updatedAt) || Date.now(),
       updatedBy: sanitizeName(val.updatedBy, "Central", 64)
     };
     callbacks?.onStateChange?.(latestState);
+
+    // Migra estado antigo v1 (que usava activeCam sem activeCamId/syncMode)
+    if (role === "station" && (!val.activeCamId || (val.syncMode !== "manual" && val.syncMode !== "obs"))) {
+      set(stateRef, {
+        activeCamId: resolvedActiveCamId,
+        syncMode: "manual",
+        updatedAt: serverTimestamp(),
+        updatedBy: stationName
+      }).catch((err) => callbacks?.onError?.(err));
+    }
   }));
 
-  // 5. Câmeras dinâmicas
+  // 5. Câmeras dinâmicas (seed por $camId para respeitar database.rules.json)
   unsubs.push(onValue(camerasRef, (snap) => {
     if (destroyed) return;
     if (!snap.exists()) {
+      serverCamerasExist = false;
       const defaults = getDefaultCameras();
+      // Ajusta status inicial conforme estado atual (ex.: migração v1)
+      if (latestState.activeCamId && defaults[latestState.activeCamId]) {
+        for (const [id, cam] of Object.entries(defaults)) {
+          cam.status = id === latestState.activeCamId ? "live" : "standby";
+        }
+      }
       latestCameras = defaults;
       callbacks?.onCamerasChange?.(normalizeCameraList(defaults), defaults);
-      if (role === "station" && !seededDefaults) {
-        seededDefaults = true;
-        update(ref(db), {
-          [`rooms/${room}/cameras`]: defaults
-        }).catch(() => {});
+      if (role === "station") {
+        seedDefaultCamerasIfNeeded();
       }
       return;
     }
-    seededDefaults = true;
+    serverCamerasExist = true;
     const rawCams = snap.val();
     latestCameras = rawCams && typeof rawCams === "object" ? rawCams : {};
     callbacks?.onCamerasChange?.(normalizeCameraList(latestCameras), latestCameras);
@@ -488,7 +547,8 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
     async setActiveCam(targetCamId, { isManualOverride = true } = {}) {
       if (role !== "station") return;
       const safeTarget = sanitizeCamId(targetCamId);
-      if (!safeTarget || !latestCameras[safeTarget]) return;
+      const camsMap = Object.keys(latestCameras || {}).length > 0 ? latestCameras : getDefaultCameras();
+      if (!safeTarget || !camsMap[safeTarget]) return;
 
       const nextSyncMode = isManualOverride ? "manual" : latestState.syncMode;
       const prevSyncMode = latestState.syncMode;
@@ -502,20 +562,30 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
         }
       };
 
-      for (const [id, cam] of Object.entries(latestCameras)) {
+      for (const [id, cam] of Object.entries(camsMap)) {
         const isLive = id === safeTarget;
-        updates[`rooms/${room}/cameras/${id}/status`] = isLive ? "live" : "standby";
-        if (isLive && cam.requestingCut) {
-          updates[`rooms/${room}/cameras/${id}/requestingCut`] = false;
-          updates[`rooms/${room}/cameras/${id}/requestAt`] = 0;
-          updates[`rooms/${room}/cutFeedback/${id}`] = {
-            type: "accepted",
-            updatedAt: serverTimestamp()
-          };
+        if (!serverCamerasExist) {
+          // Se o nó cameras ainda não existia no servidor (ex.: sala v1), grava o objeto completo
+          updates[`rooms/${room}/cameras/${id}`] = buildFullCameraObject(id, cam, {
+            status: isLive ? "live" : "standby",
+            requestingCut: isLive ? false : cam.requestingCut === true,
+            requestAt: isLive ? 0 : (Number(cam.requestAt) || 0)
+          });
+        } else {
+          updates[`rooms/${room}/cameras/${id}/status`] = isLive ? "live" : "standby";
+          if (isLive && cam.requestingCut) {
+            updates[`rooms/${room}/cameras/${id}/requestingCut`] = false;
+            updates[`rooms/${room}/cameras/${id}/requestAt`] = 0;
+            updates[`rooms/${room}/cutFeedback/${id}`] = {
+              type: "accepted",
+              updatedAt: serverTimestamp()
+            };
+          }
         }
       }
 
       await update(ref(db), updates);
+      serverCamerasExist = true;
       return { switchedToManual: isManualOverride && prevSyncMode === "obs" };
     },
 
@@ -535,6 +605,7 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
       const cleanName = sanitizeName(name, "", MAX_CAM_NAME_LENGTH);
       if (!cleanName) return null;
 
+      await seedDefaultCamerasIfNeeded();
       const newId = generateNextCamId(latestCameras);
       const list = normalizeCameraList(latestCameras);
       const nextOrder = list.length > 0 ? list[list.length - 1].order + 1 : 0;
@@ -550,6 +621,7 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
       };
 
       await set(ref(db, `rooms/${room}/cameras/${newId}`), camObj);
+      serverCamerasExist = true;
       return camObj;
     },
 
@@ -559,19 +631,9 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
       const existing = latestCameras[id];
       if (!id || !existing) return;
 
-      const updated = {
-        id,
-        name: name !== undefined ? sanitizeName(name, existing.name, MAX_CAM_NAME_LENGTH) : existing.name,
-        order: Number.isFinite(Number(existing.order)) ? Number(existing.order) : 0,
-        obsSceneName: obsSceneName !== undefined
-          ? String(obsSceneName || "").trim().slice(0, MAX_OBS_SCENE_LENGTH)
-          : String(existing.obsSceneName || "").slice(0, MAX_OBS_SCENE_LENGTH),
-        status: existing.status === "live" ? "live" : "standby",
-        requestingCut: existing.requestingCut === true,
-        requestAt: Number(existing.requestAt) || 0
-      };
-
+      const updated = buildFullCameraObject(id, existing, { name, obsSceneName });
       await set(ref(db, `rooms/${room}/cameras/${id}`), updated);
+      serverCamerasExist = true;
     },
 
     async removeCamera(targetCamId) {
@@ -581,6 +643,7 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
       if (!id || !latestCameras[id]) return { removed: false, reason: "not_found" };
       if (allIds.length <= 1) return { removed: false, reason: "last_camera" };
 
+      await seedDefaultCamerasIfNeeded();
       const updates = {
         [`rooms/${room}/cameras/${id}`]: null
       };
@@ -604,8 +667,21 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
 
     async requestCut(targetCamId = camId) {
       const id = sanitizeCamId(targetCamId);
-      if (role !== "cam" || !id || !latestCameras[id]) return;
+      const camsMap = Object.keys(latestCameras || {}).length > 0 ? latestCameras : getDefaultCameras();
+      if (role !== "cam" || !id || !camsMap[id]) return;
       if (latestState.activeCamId === id) return;
+      if (!serverCamerasExist) {
+        const updates = {};
+        for (const [cid, cam] of Object.entries(camsMap)) {
+          updates[`rooms/${room}/cameras/${cid}`] = buildFullCameraObject(cid, cam, {
+            requestingCut: cid === id,
+            requestAt: cid === id ? Date.now() : 0
+          });
+        }
+        await update(ref(db), updates);
+        serverCamerasExist = true;
+        return;
+      }
       await update(ref(db), {
         [`rooms/${room}/cameras/${id}/requestingCut`]: true,
         [`rooms/${room}/cameras/${id}/requestAt`]: Date.now()
@@ -614,7 +690,7 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
 
     async cancelCutRequest(targetCamId = camId) {
       const id = sanitizeCamId(targetCamId);
-      if (role !== "cam" || !id || !latestCameras[id]) return;
+      if (role !== "cam" || !id || !latestCameras[id] || !serverCamerasExist) return;
       await update(ref(db), {
         [`rooms/${room}/cameras/${id}/requestingCut`]: false,
         [`rooms/${room}/cameras/${id}/requestAt`]: 0,
@@ -627,7 +703,7 @@ async function createFirebaseSession({ room, role, camId, stationName, stationKi
 
     async dismissCutRequest(targetCamId) {
       const id = sanitizeCamId(targetCamId);
-      if (role !== "station" || !id || !latestCameras[id]) return;
+      if (role !== "station" || !id || !latestCameras[id] || !serverCamerasExist) return;
       await update(ref(db), {
         [`rooms/${room}/cameras/${id}/requestingCut`]: false,
         [`rooms/${room}/cameras/${id}/requestAt`]: 0,
