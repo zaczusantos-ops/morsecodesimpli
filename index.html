@@ -5,123 +5,135 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0A0A0A">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Tally Live + Intercom multi-câmera em tempo real integrado ao OBS Studio para transmissões ao vivo.">
+  <meta name="description" content="Tally Live e Intercom para transmissão ao vivo com múltiplas câmeras e OBS Studio.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Tally Live">
-  <title>Tally Live + Intercom — Transmissão Ao Vivo</title>
+  <title>Tally Live: Transmissão ao vivo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
-  <!-- Moldura luminosa de tela inteira exclusiva para Alerta 1: Pedido de Corte (Âmbar #F59E0B) -->
+  <!-- Moldura de borda inteira para Alerta 1: Pedido de corte (Âmbar #F59E0B) -->
   <div id="amber-screen-frame" class="amber-screen-frame" aria-hidden="true"></div>
 
-  <!-- TELA A: IDENTIFICAÇÃO E SALA -->
+  <!-- TELA INICIAL: Sem cards aninhados, divisórias finas estilo console de estúdio -->
   <section id="setup-screen" class="setup-screen" aria-labelledby="setup-heading">
-    <div class="setup-card">
-      <div class="setup-header">
-        <div class="setup-brand-row">
-          <img src="./icon.svg" alt="" class="brand-icon" width="40" height="40">
-          <div>
-            <h1 id="setup-heading" class="brand-title">Tally Live + Intercom</h1>
-            <p class="brand-subtitle">Multi-câmera, múltiplas centrais e integração OBS Studio</p>
-          </div>
+    <div class="setup-shell">
+      <header class="setup-header">
+        <div class="setup-brand-mark" aria-hidden="true">
+          <span class="tally-bar-mark"></span>
         </div>
-        <span id="setup-demo-badge" class="demo-badge" hidden>Modo Demo Local</span>
-      </div>
+        <div class="setup-brand-copy">
+          <h1 id="setup-heading" class="brand-title">Tally Live</h1>
+          <p class="brand-subtitle">Sinalização de câmeras e intercom silencioso para transmissão ao vivo.</p>
+        </div>
+        <span id="setup-demo-badge" class="demo-flag" hidden>Demo local</span>
+      </header>
 
-      <div class="field-group">
-        <label for="room-input" class="field-label">Código da Sala / Evento</label>
+      <div class="setup-band">
+        <label for="room-input" class="field-label">Código da sala</label>
         <div class="room-input-row">
           <input
             id="room-input"
             type="text"
-            class="text-input"
+            class="text-input mono-input"
             value="culto-principal"
             maxlength="48"
             autocomplete="off"
             autocapitalize="none"
             autocorrect="off"
             spellcheck="false"
-            placeholder="ex.: culto-principal"
+            placeholder="culto-principal"
           >
-          <button id="btn-share-setup" type="button" class="btn-secondary-inline" title="Copiar link da sala">
-            Link
+          <button id="btn-share-setup" type="button" class="btn-ghost" title="Copiar link da sala">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 17H7A5 5 0 0 1 7 7h2"></path>
+              <path d="M15 7h2a5 5 0 1 1 0 10h-2"></path>
+              <line x1="8" y1="12" x2="16" y2="12"></line>
+            </svg>
+            <span>Link</span>
           </button>
         </div>
         <p class="field-hint">
-          Sala: <strong id="room-slug-preview">culto-principal</strong>
+          Endereço: <strong id="room-slug-preview">culto-principal</strong>
         </p>
       </div>
 
-      <!-- PAPEL 1: CENTRAL DE TRANSMISSÃO -->
-      <div class="role-card">
-        <div class="role-card-head">
-          <div class="role-btn-icon role-icon-mesa" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="2" y="4" width="20" height="12" rx="2"></rect>
-              <line x1="6" y1="20" x2="18" y2="20"></line>
-              <line x1="12" y1="16" x2="12" y2="20"></line>
+      <!-- Seção 1: Central de transmissão -->
+      <div class="setup-band setup-role-station">
+        <div class="role-row-head">
+          <span class="role-icon-inline" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
             </svg>
-          </div>
-          <div class="role-card-texts">
-            <div class="role-btn-title-row">
-              <span class="role-btn-title">Central de Transmissão</span>
-              <span id="saved-pill-station" class="saved-role-pill" hidden>Último usado</span>
+          </span>
+          <div class="role-copy">
+            <div class="role-title-line">
+              <h2 class="role-title">Central de transmissão</h2>
+              <span id="saved-pill-station" class="saved-note" hidden>Último acesso</span>
             </div>
-            <span class="role-btn-desc">Corta câmeras, gerencia a sala, vê pedidos e acompanha OBS Auto/Manual.</span>
+            <p class="role-desc">Alterna câmeras, recebe pedidos de corte e coordena o chat com o OBS.</p>
           </div>
         </div>
 
-        <div class="role-card-controls">
+        <div class="role-inline-form">
           <input
             id="station-name-input"
             type="text"
             class="text-input"
             maxlength="40"
-            placeholder="Apelido opcional (ex.: Mesa OBS, Diretor)"
-            aria-label="Apelido da Central de Transmissão"
+            placeholder="Nome desta central (ex.: Mesa OBS)"
+            aria-label="Nome da central de transmissão"
           >
-          <button id="btn-enter-station" type="button" class="btn-primary-action btn-mesa">
-            Entrar como Central
+          <button id="btn-enter-station" type="button" class="btn-solid btn-live">
+            Entrar como central
           </button>
         </div>
       </div>
 
-      <!-- PAPEL 2: OPERADOR DE CÂMERA -->
-      <div class="role-card">
-        <div class="role-card-head">
-          <div class="role-btn-icon role-icon-corte" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M23 7l-7 5 7 5V7z"></path>
-              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+      <!-- Seção 2: Operador de câmera -->
+      <div class="setup-band setup-role-cam">
+        <div class="role-row-head">
+          <span class="role-icon-inline" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"></path>
+              <rect x="2" y="6" width="14" height="12" rx="2"></rect>
             </svg>
-          </div>
-          <div class="role-card-texts">
-            <div class="role-btn-title-row">
-              <span class="role-btn-title">Operador de Câmera</span>
-              <span id="saved-pill-cam" class="saved-role-pill" hidden>Último usado</span>
+          </span>
+          <div class="role-copy">
+            <div class="role-title-line">
+              <h2 class="role-title">Operador de câmera</h2>
+              <span id="saved-pill-cam" class="saved-note" hidden>Último acesso</span>
             </div>
-            <span class="role-btn-desc">Tally grande somente leitura, botão para pedir corte e chat rápido.</span>
+            <p class="role-desc">Retorno grande somente leitura, aviso de corte e respostas rápidas.</p>
           </div>
         </div>
 
-        <div class="role-card-controls">
+        <div class="role-cam-form">
           <label for="setup-cam-select" class="sr-only">Selecione sua câmera</label>
           <select id="setup-cam-select" class="text-input select-input" aria-label="Câmera deste aparelho">
             <option value="cam-1">Câmera Principal</option>
             <option value="cam-2">Câmera de Corte</option>
           </select>
           <div class="role-action-pair">
-            <button id="btn-enter-cam" type="button" class="btn-primary-action btn-cam">
-              Entrar na Câmera
+            <button id="btn-enter-cam" type="button" class="btn-solid btn-light">
+              Entrar na câmera
             </button>
-            <button id="btn-copy-cam-link" type="button" class="btn-secondary-inline" title="Copiar link direto desta câmera">
-              Link Cam
+            <button id="btn-copy-cam-link" type="button" class="btn-ghost" title="Copiar atalho direto desta câmera">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span>Atalho</span>
             </button>
           </div>
         </div>
@@ -131,37 +143,43 @@
     </div>
   </section>
 
-  <!-- TELA B: OPERAÇÃO AO VIVO -->
+  <!-- TELA AO VIVO -->
   <div id="live-screen" class="live-screen" hidden>
     <header class="top-bar">
-      <div class="top-bar-status-row">
-        <div class="identity-cluster">
-          <span id="active-role-badge" class="role-badge">CENTRAL</span>
-          <span id="active-room-label" class="room-label">culto-principal</span>
-          <span id="live-demo-badge" class="demo-badge demo-badge-compact" hidden>Demo Local</span>
-        </div>
+      <div class="top-bar-identity">
+        <span id="active-role-badge" class="role-tag">Central</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span id="active-room-label" class="room-label">culto-principal</span>
+        <span id="live-demo-badge" class="demo-flag" hidden>Demo local</span>
 
-        <div class="presence-cluster" aria-live="polite">
-          <span id="self-conn-pill" class="status-pill is-online" title="Status da sua conexão">
-            <span class="status-dot" aria-hidden="true"></span>
+        <div class="presence-inline" aria-live="polite">
+          <span id="self-conn-pill" class="conn-item is-online" title="Status da sua conexão">
+            <span class="conn-led" aria-hidden="true"></span>
             <span id="self-conn-text">Online</span>
           </span>
-          <span id="stations-pill" class="status-pill is-offline" title="Centrais conectadas na sala">
-            <span class="status-dot" aria-hidden="true"></span>
+          <span id="stations-pill" class="conn-item is-offline" title="Centrais conectadas na sala">
+            <span class="conn-led" aria-hidden="true"></span>
             <span id="stations-text">0 centrais</span>
           </span>
-          <span id="wakelock-pill" class="wakelock-pill" title="Manter tela ativa">Tela ativa</span>
+          <span id="wakelock-pill" class="wakelock-note" title="Controle de tela acesa">Tela ativa</span>
         </div>
       </div>
 
-      <div class="top-bar-actions-row">
+      <nav class="top-bar-actions" aria-label="Controles da transmissão">
         <button
           id="btn-sync-mode"
           type="button"
           class="ctrl-btn sync-mode-btn"
           hidden
-          title="Alternar entre corte Manual e automático via OBS Studio"
+          title="Alternar entre corte manual e automático via OBS Studio"
         >
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+            <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+            <circle cx="12" cy="12" r="2"></circle>
+            <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+            <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+          </svg>
           <span id="sync-mode-label">Manual</span>
         </button>
 
@@ -172,7 +190,13 @@
           hidden
           title="Gerenciar câmeras e cenas do OBS"
         >
-          Câmeras
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 7h-9"></path>
+            <path d="M14 17H5"></path>
+            <circle cx="17" cy="17" r="3"></circle>
+            <circle cx="7" cy="7" r="3"></circle>
+          </svg>
+          <span>Câmeras</span>
         </button>
 
         <button
@@ -182,15 +206,25 @@
           aria-pressed="true"
           title="Ativar ou silenciar vibração"
         >
-          <span id="vibrate-label">Vibrar: ON</span>
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m2 8 2 2-2 2 2 2-2 2"></path>
+            <path d="m22 8-2 2 2 2-2 2 2 2"></path>
+            <rect width="8" height="14" x="8" y="5" rx="1"></rect>
+          </svg>
+          <span id="vibrate-label">Vibrar</span>
         </button>
 
         <button
           id="btn-test-alerts"
           type="button"
           class="ctrl-btn"
-          title="Testar alertas âmbar e azul por 5 segundos"
+          title="Simular alertas âmbar e azul por 5 segundos"
         >
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path>
+            <path d="M12 9v4"></path>
+            <path d="M12 17h.01"></path>
+          </svg>
           <span id="test-alerts-label">Testar</span>
         </button>
 
@@ -200,20 +234,24 @@
           class="ctrl-btn ctrl-btn-switch"
           title="Trocar papel, câmera ou sala"
         >
-          Trocar
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Trocar</span>
         </button>
-      </div>
+      </nav>
     </header>
 
-    <!-- ALERTA LUMINOSO 1 (EXCLUSIVO ÂMBAR #F59E0B): Lista de pedidos de corte ativos na Central -->
+    <!-- ALERTA 1 (ÂMBAR #F59E0B): Pedidos de corte ativos -->
     <div id="amber-cut-banner" class="amber-cut-banner" role="alert" aria-live="assertive" hidden>
       <div id="amber-requests-list" class="amber-requests-list"></div>
     </div>
 
-    <!-- Aviso rápido de feedback -->
     <div id="live-feedback" class="live-feedback" role="status" aria-live="polite" hidden></div>
 
-    <!-- ÁREA CENTRAL: TALLY DINÂMICO -->
+    <!-- PALCO PRINCIPAL TALLY -->
     <main id="tally-stage" class="tally-stage" aria-label="Painel Tally Live"></main>
 
     <!-- AÇÃO EXCLUSIVA DO OPERADOR DE CÂMERA -->
@@ -223,10 +261,9 @@
       </button>
     </div>
 
-    <!-- Fundo semitransparente para drawer/modal -->
     <div id="overlay-backdrop" class="overlay-backdrop" hidden></div>
 
-    <!-- MODAL: GERENCIAR CÂMERAS E LINKS (EXCLUSIVO CENTRAL) -->
+    <!-- MODAL: GERENCIAR CÂMERAS E LINKS -->
     <section
       id="manage-cams-modal"
       class="modal-sheet"
@@ -237,10 +274,16 @@
     >
       <div class="modal-header">
         <div>
-          <h2 id="manage-cams-title" class="modal-title">Configurar Sala &amp; Câmeras</h2>
-          <p class="modal-subtitle">Adicione câmeras, vincule cenas do OBS e copie links diretos.</p>
+          <h2 id="manage-cams-title" class="modal-title">Sala e câmeras</h2>
+          <p class="modal-subtitle">Adicione câmeras, vincule cenas exatas do OBS e copie atalhos.</p>
         </div>
-        <button id="btn-close-manage" type="button" class="ctrl-btn">Fechar</button>
+        <button id="btn-close-manage" type="button" class="ctrl-btn">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"></path>
+            <path d="m6 6 12 12"></path>
+          </svg>
+          <span>Fechar</span>
+        </button>
       </div>
 
       <form id="add-cam-form" class="add-cam-form" autocomplete="off">
@@ -249,32 +292,38 @@
           type="text"
           class="text-input"
           maxlength="48"
-          placeholder="Nome da câmera (ex.: Câmera 3 - Coral)"
+          placeholder="Nome da câmera (ex.: Câmera 3, Coral)"
           required
         >
         <input
           id="new-cam-obs"
           type="text"
-          class="text-input"
+          class="text-input mono-input"
           maxlength="80"
           placeholder="Cena exata no OBS (opcional)"
         >
-        <button type="submit" class="btn-primary-action btn-mesa">Adicionar</button>
+        <button type="submit" class="btn-solid btn-live">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14"></path>
+            <path d="M12 5v14"></path>
+          </svg>
+          <span>Adicionar</span>
+        </button>
       </form>
 
       <div id="manage-cams-list" class="manage-cams-list"></div>
 
       <div class="modal-links-footer">
-        <button id="btn-copy-room-link" type="button" class="btn-secondary-inline">
+        <button id="btn-copy-room-link" type="button" class="btn-ghost">
           Copiar link da sala
         </button>
-        <button id="btn-copy-dock-link" type="button" class="btn-secondary-inline">
+        <button id="btn-copy-dock-link" type="button" class="btn-ghost">
           Copiar URL do OBS Dock
         </button>
       </div>
     </section>
 
-    <!-- ESPAÇO DE CHAT + ALERTA LUMINOSO 2 (EXCLUSIVO AZUL/CIANO #06B6D4 / #3B82F6) -->
+    <!-- ALERTA 2 (AZUL/CIANO #06B6D4): CHAT INTERCOM -->
     <section id="chat-dock" class="chat-dock" aria-label="Intercom de texto silencioso">
       <div id="chat-alert-ribbon" class="chat-alert-ribbon" hidden>
         <span class="cyan-beacon" aria-hidden="true"></span>
@@ -289,10 +338,10 @@
         aria-controls="chat-drawer"
       >
         <div class="chat-toggle-left">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           </svg>
-          <span class="chat-toggle-title">Chat</span>
+          <span class="chat-toggle-title">Intercom</span>
           <span id="chat-unread-badge" class="chat-unread-badge" hidden>0</span>
         </div>
 
@@ -302,7 +351,7 @@
 
       <div id="chat-drawer" class="chat-drawer" hidden>
         <div class="chat-drawer-toolbar">
-          <span class="chat-toolbar-label">Mensagens rápidas (1 toque)</span>
+          <span class="chat-toolbar-label">Mensagens rápidas</span>
           <button id="btn-clear-chat" type="button" class="btn-clear-chat" hidden>
             Limpar chat
           </button>
@@ -320,15 +369,21 @@
             type="text"
             class="chat-input"
             maxlength="240"
-            placeholder="Mensagem curta (máx. 240 caracteres)..."
+            placeholder="Escreva uma mensagem curta (até 240 caracteres)"
             aria-label="Mensagem para a equipe"
           >
-          <button id="btn-send-chat" type="submit" class="btn-send-chat">Enviar</button>
+          <button id="btn-send-chat" type="submit" class="btn-send-chat">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"></path>
+              <path d="m21.854 2.147-10.94 10.939"></path>
+            </svg>
+            <span>Enviar</span>
+          </button>
         </form>
       </div>
     </section>
   </div>
 
-  <script type="module" src="./app.js?v=4"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

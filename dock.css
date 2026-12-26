@@ -1,5 +1,8 @@
 /* dock.css — Estilo nativo OBS Studio (tema escuro Yami, plano e sem neon) */
 :root {
+  --font-ui: "Barlow", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
   --obs-bg: #1E1F22;
   --obs-panel: #141518;
   --obs-surface: #2B2D31;
@@ -28,8 +31,8 @@ html, body {
   height: 100dvh;
   background: var(--obs-bg);
   color: var(--obs-text);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 12px;
+  font-family: var(--font-ui);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
@@ -243,10 +246,10 @@ button:focus-visible, input:focus-visible {
   font-weight: 600;
 }
 
-/* Grade compacta de câmeras */
+/* Grade compacta de câmeras (ocupa só a altura necessária) */
 .dock-cams-grid {
-  flex: 1;
-  min-height: 76px;
+  flex: 0 0 auto;
+  max-height: 45%;
   overflow-y: auto;
   padding: 6px;
   display: grid;
@@ -320,13 +323,18 @@ button:focus-visible, input:focus-visible {
   border-top: 1px solid var(--amber);
 }
 
-/* Mini chat inferior com Alerta AZUL/CIANO plano */
+/* Mini chat inferior ocupando todo o espaço até o limite das câmeras */
 .dock-chat {
-  flex-shrink: 0;
+  flex: 1;
+  min-height: 0;
   background: var(--obs-panel);
   border-top: 1px solid var(--obs-border);
   display: flex;
   flex-direction: column;
+}
+
+.dock-chat.is-collapsed {
+  flex: 0 0 auto;
 }
 
 .dock-chat.is-alert {
@@ -381,36 +389,16 @@ button:focus-visible, input:focus-visible {
 .dock-chat-chevron { font-weight: 700; color: var(--obs-muted); }
 
 .dock-chat-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--obs-border);
 }
 
-.dock-quick-replies {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 4px;
-  padding: 5px 6px;
-  border-bottom: 1px solid var(--obs-border);
-}
-
-.dock-quick-btn {
-  min-height: 26px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  border: 1px solid var(--obs-border);
-  background: var(--obs-surface);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dock-quick-btn:hover { background: var(--obs-surface-hover); border-color: var(--cyan); }
-
 .dock-messages {
-  height: 118px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 6px;
   display: flex;
@@ -457,13 +445,15 @@ button:focus-visible, input:focus-visible {
 
 .dock-send-btn {
   min-height: 28px;
-  padding: 0 10px;
+  min-width: 34px;
+  padding: 0 8px;
   border: none;
   border-radius: 3px;
   background: var(--blue);
   color: #FFFFFF;
-  font-weight: 700;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .dock-send-btn:hover { background: #0369A1; }

@@ -11,7 +11,7 @@ import {
   sanitizeRoomId,
   shouldUseDemoMode,
   subscribeRoomCamerasPreview
-} from "./sync-adapter.js?v=4";
+} from "./sync-adapter.js?v=6";
 
 const STORAGE_KEYS = {
   ROOM: "tally_last_room",
@@ -277,7 +277,7 @@ function showFeedback(msg, variant = "neutral", ms = 3600) {
    ========================================================================== */
 function renderVibrateButton() {
   dom.btnVibrateToggle.setAttribute("aria-pressed", String(state.vibrateEnabled));
-  dom.vibrateLabel.textContent = state.vibrateEnabled ? "Vibrar: ON" : "Mudo";
+  dom.vibrateLabel.textContent = state.vibrateEnabled ? "Vibrar" : "Mudo";
 }
 
 function renderSyncModeButton() {
@@ -316,7 +316,7 @@ function renderStationGrid() {
   clearElement(dom.tallyStage);
   const frag = document.createDocumentFragment();
 
-  cams.forEach((cam, idx) => {
+  cams.forEach((cam) => {
     const isLive = cam.id === state.activeCamId;
     const isReq = cam.requestingCut && !isLive;
     const onlineCount = state.onlineCamMap[cam.id] || 0;
@@ -331,7 +331,7 @@ function renderStationGrid() {
     top.className = "tally-card-top";
     const code = document.createElement("span");
     code.className = "tally-cam-code";
-    code.textContent = `CAM ${String(idx + 1).padStart(2, "0")}`;
+    code.textContent = cam.obsSceneName ? `OBS: ${cam.obsSceneName}` : cam.id;
     top.appendChild(code);
 
     const badges = document.createElement("div");
@@ -339,19 +339,13 @@ function renderStationGrid() {
     if (isReq) {
       const reqPill = document.createElement("span");
       reqPill.className = "tally-meta-pill is-req";
-      reqPill.textContent = "PEDINDO AR";
+      reqPill.textContent = "Pedindo ar";
       badges.appendChild(reqPill);
-    }
-    if (cam.obsSceneName) {
-      const obsPill = document.createElement("span");
-      obsPill.className = "tally-meta-pill is-obs";
-      obsPill.textContent = `OBS: ${cam.obsSceneName}`;
-      badges.appendChild(obsPill);
     }
     if (onlineCount > 0) {
       const onPill = document.createElement("span");
       onPill.className = "tally-meta-pill is-online";
-      onPill.textContent = onlineCount > 1 ? `${onlineCount} op.` : "Op. online";
+      onPill.textContent = onlineCount > 1 ? `${onlineCount} online` : "Online";
       badges.appendChild(onPill);
     }
     top.appendChild(badges);
@@ -375,9 +369,9 @@ function renderStationGrid() {
     const hint = document.createElement("span");
     hint.className = "tally-hint-text";
     hint.textContent = isLive
-      ? "No ar agora"
+      ? "Transmitindo agora"
       : state.syncMode === "obs"
-        ? "Toque p/ cortar (pausa OBS)"
+        ? "Toque para cortar (pausa OBS)"
         : "Toque para cortar";
     bottom.appendChild(dot);
     bottom.appendChild(hint);
@@ -405,7 +399,6 @@ function renderCamOperatorView() {
   const liveCam = getCameraById(state.activeCamId);
   const isMyCamLive = myCam.id === state.activeCamId;
 
-  // Bloco dominante da própria câmera
   const primaryWrap = document.createElement("div");
   primaryWrap.className = "cam-primary-wrap";
 
@@ -416,10 +409,10 @@ function renderCamOperatorView() {
   top.className = "tally-card-top";
   const code = document.createElement("span");
   code.className = "tally-cam-code";
-  code.textContent = myCam.id.toUpperCase();
+  code.textContent = myCam.id;
   const youPill = document.createElement("span");
   youPill.className = "tally-meta-pill";
-  youPill.textContent = "SUA CÂMERA";
+  youPill.textContent = "Sua câmera";
   top.appendChild(code);
   top.appendChild(youPill);
 
@@ -430,7 +423,7 @@ function renderCamOperatorView() {
   title.textContent = myCam.name;
   const word = document.createElement("span");
   word.className = "tally-state-word";
-  word.textContent = isMyCamLive ? "NO AR" : "EM ESPERA";
+  word.textContent = isMyCamLive ? "NO AR" : "ESPERA";
   center.appendChild(title);
   center.appendChild(word);
 
@@ -441,10 +434,10 @@ function renderCamOperatorView() {
   const hint = document.createElement("span");
   hint.className = "tally-hint-text";
   hint.textContent = isMyCamLive
-    ? "Você está transmitindo agora!"
+    ? "Você está transmitindo agora"
     : myCam.requestingCut
       ? "Pedido enviado para a central"
-      : "Somente leitura — toque abaixo para pedir corte";
+      : "Somente leitura. Use o botão abaixo para pedir corte.";
   bottom.appendChild(dot);
   bottom.appendChild(hint);
 
@@ -453,7 +446,6 @@ function renderCamOperatorView() {
   card.appendChild(bottom);
   primaryWrap.appendChild(card);
 
-  // Strip compacto mostrando quem está NO AR e as demais câmeras
   const strip = document.createElement("div");
   strip.className = "cam-context-strip";
 
@@ -461,10 +453,10 @@ function renderCamOperatorView() {
   liveRow.className = "cam-context-live-row";
   const ctxTitle = document.createElement("span");
   ctxTitle.className = "cam-context-title";
-  ctxTitle.textContent = "No ar no momento:";
+  ctxTitle.textContent = "No ar agora";
   const liveName = document.createElement("span");
   liveName.className = "cam-context-live-name";
-  liveName.textContent = liveCam ? liveCam.name : "—";
+  liveName.textContent = liveCam ? liveCam.name : "Nenhuma";
   liveRow.appendChild(ctxTitle);
   liveRow.appendChild(liveName);
 
@@ -475,7 +467,7 @@ function renderCamOperatorView() {
     p.className = "mini-cam-pill";
     if (cam.id === state.activeCamId) p.classList.add("is-live");
     else if (cam.requestingCut) p.classList.add("is-req");
-    p.textContent = cam.id === state.activeCamId ? `NO AR: ${cam.name}` : cam.name;
+    p.textContent = cam.id === state.activeCamId ? `No ar: ${cam.name}` : cam.name;
     pills.appendChild(p);
   }
 
@@ -485,7 +477,6 @@ function renderCamOperatorView() {
   dom.tallyStage.appendChild(primaryWrap);
   dom.tallyStage.appendChild(strip);
 
-  // Atualiza botão PEDIR CÂMERA
   dom.camActionWrap.hidden = false;
   if (isMyCamLive) {
     dom.btnRequestCam.disabled = true;
@@ -494,7 +485,7 @@ function renderCamOperatorView() {
   } else if (myCam.requestingCut) {
     dom.btnRequestCam.disabled = false;
     dom.btnRequestCam.className = "btn-request-cam is-pending";
-    dom.btnRequestCam.textContent = "Pedido enviado — cancelar";
+    dom.btnRequestCam.textContent = "Pedido enviado: cancelar";
   } else {
     dom.btnRequestCam.disabled = false;
     dom.btnRequestCam.className = "btn-request-cam";
@@ -645,7 +636,7 @@ function renderChatBar() {
     dom.chatUnreadBadge.hidden = false;
     dom.chatAlertRibbonText.textContent = hasUnread && state.latestUnreadMsg
       ? `${state.latestUnreadMsg.senderName}: "${state.latestUnreadMsg.text}"`
-      : "Simulação local de Alerta 2 (Azul/Ciano — Nova mensagem)";
+      : "Simulação local: nova mensagem no intercom (ciano)";
     dom.chatAlertRibbon.hidden = false;
   } else {
     dom.chatUnreadBadge.hidden = true;

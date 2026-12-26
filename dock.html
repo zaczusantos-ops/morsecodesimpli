@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#141518">
   <meta name="color-scheme" content="dark">
-  <title>OBS Dock — Tally Live</title>
+  <title>OBS Dock: Tally Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./dock.css?v=5">
+  <link rel="stylesheet" href="./dock.css?v=6">
 </head>
 <body>
   <header class="dock-header">
@@ -24,7 +27,7 @@
         class="dock-obs-btn"
         aria-expanded="false"
         aria-controls="dock-obs-panel"
-        title="Conectar direto ao OBS WebSocket local (sem terminal)"
+        title="Conectar direto ao OBS WebSocket local"
       >
         <span id="dock-obs-dot" class="obs-dot"></span>
         <span>OBS</span>
@@ -34,14 +37,13 @@
         id="dock-sync-toggle"
         type="button"
         class="dock-sync-btn"
-        title="Alternar sincronia automática com OBS vs Manual"
+        title="Alternar entre corte manual e automático pelo OBS"
       >
         Manual
       </button>
     </div>
   </header>
 
-  <!-- Painel compacto OBS WebSocket direto (sem Node.js / sem terminal) -->
   <section id="dock-obs-panel" class="dock-obs-panel" aria-label="Conexão direta OBS WebSocket" hidden>
     <div class="dock-obs-row">
       <input
@@ -58,7 +60,7 @@
         id="dock-obs-pass"
         type="password"
         class="dock-obs-input dock-obs-pass"
-        placeholder="Senha WebSocket (vazio se sem)"
+        placeholder="Senha WebSocket (opcional)"
         autocomplete="off"
         aria-label="Senha do OBS WebSocket"
       >
@@ -75,7 +77,7 @@
     </div>
 
     <div id="dock-obs-status" class="dock-obs-status">
-      Salvo apenas neste notebook. Ative em Ferramentas → WebSocket no OBS.
+      Salvo apenas neste computador. Ative em Ferramentas, WebSocket no OBS.
     </div>
   </section>
 
@@ -94,7 +96,10 @@
       aria-controls="dock-chat-body"
     >
       <span class="dock-chat-title">
-        Chat
+        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Intercom</span>
         <span id="dock-unread-badge" class="dock-unread-badge" hidden>0</span>
       </span>
       <span id="dock-chat-preview" class="dock-chat-preview">Sem mensagens</span>
@@ -102,8 +107,6 @@
     </button>
 
     <div id="dock-chat-body" class="dock-chat-body">
-      <div id="dock-quick-replies" class="dock-quick-replies"></div>
-
       <div id="dock-messages" class="dock-messages" role="log" aria-live="polite">
         <p class="dock-empty">Nenhuma mensagem.</p>
       </div>
@@ -117,11 +120,16 @@
           placeholder="Mensagem rápida..."
           aria-label="Mensagem"
         >
-        <button type="submit" class="dock-send-btn">OK</button>
+        <button type="submit" class="dock-send-btn" title="Enviar">
+          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"></path>
+            <path d="m21.854 2.147-10.94 10.939"></path>
+          </svg>
+        </button>
       </form>
     </div>
   </section>
 
-  <script type="module" src="./dock.js?v=5"></script>
+  <script type="module" src="./dock.js?v=6"></script>
 </body>
 </html>

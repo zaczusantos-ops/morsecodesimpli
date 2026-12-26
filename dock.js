@@ -8,10 +8,9 @@ import {
   createRoomSession,
   sanitizeName,
   sanitizeRoomId
-} from "./sync-adapter.js?v=5";
-import { createObsWsClient } from "./obs-ws-client.js?v=5";
+} from "./sync-adapter.js?v=6";
+import { createObsWsClient } from "./obs-ws-client.js?v=6";
 
-const QUICK_REPLIES = ["Segura 1 min", "Abre plano", "Fecha", "Cortando"];
 const OBS_STORAGE_KEY = "tally_obs_ws_cfg";
 
 const dom = {
@@ -39,7 +38,6 @@ const dom = {
   chatPreview: document.getElementById("dock-chat-preview"),
   chatChevron: document.getElementById("dock-chat-chevron"),
   chatBody: document.getElementById("dock-chat-body"),
-  quickReplies: document.getElementById("dock-quick-replies"),
   messages: document.getElementById("dock-messages"),
   chatForm: document.getElementById("dock-chat-form"),
   chatInput: document.getElementById("dock-chat-input")
@@ -280,6 +278,7 @@ function renderChat() {
   dom.unreadBadge.hidden = !showAlert;
   dom.unreadBadge.textContent = dockState.unreadCount > 99 ? "99+" : String(dockState.unreadCount);
 
+  dom.chat.classList.toggle("is-collapsed", !dockState.isChatOpen);
   dom.chatBody.hidden = !dockState.isChatOpen;
   dom.chatToggle.setAttribute("aria-expanded", String(dockState.isChatOpen));
   dom.chatChevron.textContent = dockState.isChatOpen ? "−" : "+";
@@ -389,17 +388,6 @@ async function init() {
       autoConnect: dom.obsAuto.checked
     });
   });
-
-  for (const label of QUICK_REPLIES) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "dock-quick-btn";
-    btn.textContent = label;
-    btn.addEventListener("click", async () => {
-      try { await dockState.session?.sendMessage(label); } catch (_) { showFeedback("Erro ao enviar"); }
-    });
-    dom.quickReplies.appendChild(btn);
-  }
 
   dom.syncToggle.addEventListener("click", async () => {
     if (!dockState.session) return;
